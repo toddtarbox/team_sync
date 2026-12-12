@@ -18,9 +18,9 @@
 	<key>compileBitcode</key>
 	<false/>
 
-	<!-- Manage version and build number -->
+	<!-- Manage version and build number (must be false for Shorebird OTA patches to match pubspec.yaml version) -->
 	<key>manageAppVersionAndBuildNumber</key>
-	<true/>
+	<false/>
 
 	<!-- Team ID - update this with your Apple Developer Team ID -->
 	<!-- You can find this at https://developer.apple.com/account -->

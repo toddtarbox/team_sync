@@ -9,22 +9,27 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 ///
 /// Example:
 /// ```dart
-/// import 'firebase_options.dart';
+/// import 'package:team_sync/firebase_options.dart';
 /// // ...
 /// await Firebase.initializeApp(
 ///   options: DefaultFirebaseOptions.currentPlatform,
 /// );
 /// ```
 class DefaultFirebaseOptions {
-  static FirebaseOptions get currentPlatform {
+  static FirebaseOptions get currentPlatform => soccer;
+
+  static FirebaseOptions get soccer => _platformOptions(isBasketball: false);
+  static FirebaseOptions get basketball => _platformOptions(isBasketball: true);
+
+  static FirebaseOptions _platformOptions({required bool isBasketball}) {
     if (kIsWeb) {
       return web;
     }
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
-        return android;
+        return isBasketball ? androidBasketball : androidSoccer;
       case TargetPlatform.iOS:
-        return ios;
+        return isBasketball ? iosBasketball : iosSoccer;
       case TargetPlatform.macOS:
         throw UnsupportedError(
           'DefaultFirebaseOptions have not been configured for macos - '
@@ -47,35 +52,60 @@ class DefaultFirebaseOptions {
     }
   }
 
-  static FirebaseOptions get soccer => currentPlatform;
-  static FirebaseOptions get basketball => currentPlatform;
-
   // Helper to read an env var (required). Throws if missing to avoid embedding secret fallbacks.
-  static String _env(String key) {
+  static String _env(String key, [String? fallbackKey]) {
     final v = dotenv.env[key];
     if (v != null && v.trim().isNotEmpty) return v.trim();
+    if (fallbackKey != null) {
+      final fb = dotenv.env[fallbackKey];
+      if (fb != null && fb.trim().isNotEmpty) return fb.trim();
+    }
     throw StateError(
         'Missing required environment variable: $key. Provide it in .env or CI secrets.');
   }
 
-  static FirebaseOptions get android => FirebaseOptions(
-        apiKey: _env('ANDROID_API_KEY'),
-        appId: _env('ANDROID_APP_ID'),
-        messagingSenderId: _env('MESSAGING_SENDER_ID'),
+  static FirebaseOptions get android => androidSoccer;
+
+  static FirebaseOptions get androidSoccer => FirebaseOptions(
+        apiKey: _env('ANDROID_API_KEY', 'API_KEY'),
+        appId: _env('FIREBASE_MOBILE_APP_ID_SOCCER', 'ANDROID_APP_ID'),
+        messagingSenderId: _env('MESSAGING_SENDER_ID', 'FIREBASE_PROJECT_NUMBER'),
         projectId: _env('FIREBASE_PROJECT_ID'),
         databaseURL: _env('FIREBASE_DATABASE_URL'),
         storageBucket: _env('FIREBASE_STORAGE_BUCKET'),
       );
 
-  static FirebaseOptions get ios => FirebaseOptions(
-        apiKey: _env('IOS_API_KEY'),
-        appId: _env('IOS_APP_ID'),
-        messagingSenderId: _env('MESSAGING_SENDER_ID'),
+  static FirebaseOptions get androidBasketball => FirebaseOptions(
+        apiKey: _env('ANDROID_API_KEY', 'API_KEY'),
+        appId: _env('FIREBASE_MOBILE_APP_ID_BASKETBALL', 'ANDROID_APP_ID'),
+        messagingSenderId: _env('MESSAGING_SENDER_ID', 'FIREBASE_PROJECT_NUMBER'),
         projectId: _env('FIREBASE_PROJECT_ID'),
         databaseURL: _env('FIREBASE_DATABASE_URL'),
         storageBucket: _env('FIREBASE_STORAGE_BUCKET'),
-        iosClientId: _env('IOS_CLIENT_ID'),
-        iosBundleId: _env('IOS_BUNDLE_ID'),
+      );
+
+  static FirebaseOptions get ios => iosSoccer;
+
+  static FirebaseOptions get iosSoccer => FirebaseOptions(
+        apiKey: _env('IOS_API_KEY', 'API_KEY'),
+        appId: _env('IOS_GOOGLE_APP_ID_SOCCER', 'IOS_APP_ID'),
+        messagingSenderId: _env('MESSAGING_SENDER_ID', 'FIREBASE_PROJECT_NUMBER'),
+        projectId: _env('FIREBASE_PROJECT_ID'),
+        databaseURL: _env('FIREBASE_DATABASE_URL'),
+        storageBucket: _env('FIREBASE_STORAGE_BUCKET'),
+        iosClientId: _env('IOS_CLIENT_ID_SOCCER', 'IOS_CLIENT_ID'),
+        iosBundleId: _env('IOS_BUNDLE_ID_SOCCER', 'IOS_BUNDLE_ID'),
+      );
+
+  static FirebaseOptions get iosBasketball => FirebaseOptions(
+        apiKey: _env('IOS_API_KEY', 'API_KEY'),
+        appId: _env('IOS_GOOGLE_APP_ID_BASKETBALL', 'IOS_APP_ID'),
+        messagingSenderId: _env('MESSAGING_SENDER_ID', 'FIREBASE_PROJECT_NUMBER'),
+        projectId: _env('FIREBASE_PROJECT_ID'),
+        databaseURL: _env('FIREBASE_DATABASE_URL'),
+        storageBucket: _env('FIREBASE_STORAGE_BUCKET'),
+        iosClientId: _env('IOS_CLIENT_ID_BASKETBALL', 'IOS_CLIENT_ID'),
+        iosBundleId: _env('IOS_BUNDLE_ID_BASKETBALL', 'IOS_BUNDLE_ID'),
       );
 
   static FirebaseOptions get web => FirebaseOptions(

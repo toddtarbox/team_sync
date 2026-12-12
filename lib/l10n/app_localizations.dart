@@ -82,8 +82,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -91,9 +90,7 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
     delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
+    ...GlobalMaterialLocalizations.delegates,
   ];
 
   /// A list of this localizations delegate's supported locales.
@@ -3123,6 +3120,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Import'**
   String get importStatsButton;
+
+  /// No description provided for @about.
+  ///
+  /// In en, this message translates to:
+  /// **'About'**
+  String get about;
+
+  /// No description provided for @version.
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
+  String get version;
+
+  /// No description provided for @buildNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Build'**
+  String get buildNumber;
+
+  /// No description provided for @patchNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Patch {number}'**
+  String patchNumber(int number);
+
+  /// No description provided for @updateReadyBannerMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'An update is ready! Close and reopen the app to apply it.'**
+  String get updateReadyBannerMessage;
+
+  /// No description provided for @appUpdatedToVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'App updated to v{version}!'**
+  String appUpdatedToVersion(String version);
+
+  /// No description provided for @dismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get dismiss;
+
+  /// No description provided for @checkForUpdates.
+  ///
+  /// In en, this message translates to:
+  /// **'Check for Updates'**
+  String get checkForUpdates;
+
+  /// No description provided for @checkForUpdatesSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Check for available app updates'**
+  String get checkForUpdatesSubtitle;
+
+  /// No description provided for @checkingForUpdates.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking for updates...'**
+  String get checkingForUpdates;
+
+  /// No description provided for @downloadingUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading update...'**
+  String get downloadingUpdate;
+
+  /// No description provided for @updateReadyRestartShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Update ready — restart app to apply'**
+  String get updateReadyRestartShort;
+
+  /// No description provided for @appIsUpToDate.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re already on the latest version.'**
+  String get appIsUpToDate;
+
+  /// No description provided for @updateCheckUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Update checks are only available in release builds.'**
+  String get updateCheckUnavailable;
+
+  /// No description provided for @updateCheckFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not check for updates. Please try again later.'**
+  String get updateCheckFailed;
 }
 
 class _AppLocalizationsDelegate

@@ -488,5 +488,20 @@
   "playerProfileLink": "Profilo Giocatore: {playerName}",
   "errorSharingLink": "Errore nella condivisione del link",
   "share": "Condividi",
-  "opponents": "Avversari"
+  "opponents": "Avversari",
+  "about": "Informazioni",
+  "version": "Versione",
+  "buildNumber": "Build",
+  "patchNumber": "Patch {number}",
+  "updateReadyBannerMessage": "Un aggiornamento è pronto! Chiudi e riapri l'app per applicarlo.",
+  "appUpdatedToVersion": "App aggiornata alla v{version}!",
+  "dismiss": "Chiudi",
+  "checkForUpdates": "Controlla aggiornamenti",
+  "checkForUpdatesSubtitle": "Verifica la disponibilità di nuovi aggiornamenti",
+  "checkingForUpdates": "Controllo aggiornamenti...",
+  "downloadingUpdate": "Download aggiornamento...",
+  "updateReadyRestartShort": "Aggiornamento pronto — riavvia l'app per applicarlo",
+  "appIsUpToDate": "Stai già utilizzando l'ultima versione.",
+  "updateCheckUnavailable": "Il controllo aggiornamenti è disponibile solo nelle build di rilascio.",
+  "updateCheckFailed": "Impossibile controllare gli aggiornamenti. Riprova più tardi."
 }

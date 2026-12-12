@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:showcaseview/showcaseview.dart';
+import 'package:image_picker_android/image_picker_android.dart';
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
@@ -13,11 +15,12 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:team_sync/app_config.dart';
 import 'package:team_sync/router.dart';
-import 'package:team_sync/services/auth_service.dart';
-import 'package:team_sync/services/database_sharing_service.dart';
-import 'package:team_sync/services/locale_notifier.dart';
-import 'package:team_sync/services/subscription_service.dart';
-import 'package:team_sync/services/sport_strategy.dart';
+import 'package:team_sync/core/services/auth_service.dart';
+import 'package:team_sync/features/database_sharing/services/database_sharing_service.dart';
+import 'package:team_sync/core/services/locale_notifier.dart';
+import 'package:team_sync/core/services/subscription_service.dart';
+import 'package:team_sync/core/widgets/app_update_banner_shell.dart';
+import 'package:team_sync/features/sports/services/sport_strategy.dart';
 import 'package:team_sync/l10n/app_localizations.dart';
 
 Future<void> mainCommon(
@@ -36,6 +39,14 @@ Future<void> mainCommon(
 
 Future<void> _initializeApp(FirebaseOptions Function() optionsBuilder) async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    final ImagePickerPlatform imagePickerImplementation =
+        ImagePickerPlatform.instance;
+    if (imagePickerImplementation is ImagePickerAndroid) {
+      imagePickerImplementation.useAndroidPhotoPicker = true;
+    }
+  }
 
   if (!kIsWeb) {
     try {
@@ -143,7 +154,7 @@ class MyApp extends StatelessWidget {
             return OrientationLocker(
               child: ShowCaseWidget(
                 builder: (context) => ResponsiveBreakpoints.builder(
-                  child: child!,
+                  child: AppUpdateBannerShell(child: child!),
                   breakpoints: [
                     const Breakpoint(start: 0, end: 450, name: MOBILE),
                     const Breakpoint(start: 451, end: 800, name: TABLET),

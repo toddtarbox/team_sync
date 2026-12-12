@@ -1643,4 +1643,58 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get importStatsButton => 'Import';
+
+  @override
+  String get about => 'Acerca de';
+
+  @override
+  String get version => 'Versión';
+
+  @override
+  String get buildNumber => 'Compilación';
+
+  @override
+  String patchNumber(int number) {
+    return 'Parche $number';
+  }
+
+  @override
+  String get updateReadyBannerMessage =>
+      '¡Hay una actualización lista! Cierra y vuelve a abrir la app para aplicarla.';
+
+  @override
+  String appUpdatedToVersion(String version) {
+    return '¡App actualizada a la versión $version!';
+  }
+
+  @override
+  String get dismiss => 'Descartar';
+
+  @override
+  String get checkForUpdates => 'Buscar actualizaciones';
+
+  @override
+  String get checkForUpdatesSubtitle =>
+      'Comprobar si hay actualizaciones disponibles';
+
+  @override
+  String get checkingForUpdates => 'Buscando actualizaciones...';
+
+  @override
+  String get downloadingUpdate => 'Descargando actualización...';
+
+  @override
+  String get updateReadyRestartShort =>
+      'Actualización lista — reinicia la app para aplicarla';
+
+  @override
+  String get appIsUpToDate => 'Ya tienes la última versión.';
+
+  @override
+  String get updateCheckUnavailable =>
+      'La búsqueda de actualizaciones solo está disponible en compilaciones de producción.';
+
+  @override
+  String get updateCheckFailed =>
+      'No se pudieron buscar actualizaciones. Inténtalo de nuevo más tarde.';
 }

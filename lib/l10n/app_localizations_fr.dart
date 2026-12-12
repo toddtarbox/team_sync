@@ -1648,4 +1648,57 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get importStatsButton => 'Import';
+
+  @override
+  String get about => 'À propos';
+
+  @override
+  String get version => 'Version';
+
+  @override
+  String get buildNumber => 'Build';
+
+  @override
+  String patchNumber(int number) {
+    return 'Correctif $number';
+  }
+
+  @override
+  String get updateReadyBannerMessage =>
+      'Une mise à jour est prête ! Fermez puis rouvrez l\'application pour l\'appliquer.';
+
+  @override
+  String appUpdatedToVersion(String version) {
+    return 'Application mise à jour vers la v$version !';
+  }
+
+  @override
+  String get dismiss => 'Fermer';
+
+  @override
+  String get checkForUpdates => 'Rechercher des mises à jour';
+
+  @override
+  String get checkForUpdatesSubtitle => 'Vérifier les mises à jour disponibles';
+
+  @override
+  String get checkingForUpdates => 'Recherche de mises à jour...';
+
+  @override
+  String get downloadingUpdate => 'Téléchargement de la mise à jour...';
+
+  @override
+  String get updateReadyRestartShort =>
+      'Mise à jour prête — redémarrez l\'app pour l\'appliquer';
+
+  @override
+  String get appIsUpToDate => 'Vous utilisez déjà la dernière version.';
+
+  @override
+  String get updateCheckUnavailable =>
+      'La vérification des mises à jour n\'est disponible que dans les versions de production.';
+
+  @override
+  String get updateCheckFailed =>
+      'Impossible de vérifier les mises à jour. Veuillez réessayer plus tard.';
 }
