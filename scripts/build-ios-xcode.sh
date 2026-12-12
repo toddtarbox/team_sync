@@ -6,8 +6,15 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+FLAVOR=${1:-"soccer"}
 
-echo "🏗️  Building iOS Archive and IPA..."
+if [ "$FLAVOR" == "basketball" ]; then
+  TARGET="lib/main_basketball.dart"
+else
+  TARGET="lib/main_soccer.dart"
+fi
+
+echo "🏗️  Building iOS Archive ($FLAVOR) and IPA..."
 echo ""
 
 # Step 1: Clean and build archive
@@ -16,10 +23,13 @@ cd "$PROJECT_ROOT"
 flutter clean
 flutter pub get
 
-flutter build ios --release --flavor teamSync --no-codesign
+flutter build ios --release --target=$TARGET --flavor $FLAVOR --no-codesign
 
 # Step 2: Open archive in Xcode for distribution
-ARCHIVE_PATH="$PROJECT_ROOT/build/ios/archive/TeamSync.xcarchive"
+ARCHIVE_PATH="$PROJECT_ROOT/build/ios/archive/Runner.xcarchive"
+if [ ! -d "$ARCHIVE_PATH" ]; then
+  ARCHIVE_PATH="$PROJECT_ROOT/build/ios/archive/TeamSync.xcarchive"
+fi
 
 if [ ! -d "$ARCHIVE_PATH" ]; then
   echo "❌ Archive not found at: $ARCHIVE_PATH"

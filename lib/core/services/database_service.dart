@@ -1094,7 +1094,9 @@ class DatabaseService {
     if (_provider is FirebaseDBProvider) {
       return (_provider as FirebaseDBProvider).publicShareId;
     }
-    return null;
+    return DatabaseService.isTest && _provider.path.isNotEmpty
+        ? _provider.path
+        : null;
   }
 
   DatabaseService._internal() {
@@ -1260,6 +1262,9 @@ class DatabaseService {
   }
 
   Future<bool> openFromId(String id) async {
+    if (DatabaseService.isTest) {
+      return await _provider.open(id);
+    }
     if (_provider is! FirebaseDBProvider) setProvider(FirebaseDBProvider());
     return await (_provider as FirebaseDBProvider).openFromId(id);
   }

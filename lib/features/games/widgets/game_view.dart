@@ -22,6 +22,9 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:team_sync/core/widgets/common/skeleton_container.dart';
 import 'package:team_sync/features/game_events/widgets/event_stream_widget.dart';
 import 'package:team_sync/features/game_events/widgets/penalty_kick_overlay.dart';
+import 'package:team_sync/features/games/widgets/basketball_quick_event_bar.dart';
+import 'package:team_sync/features/games/widgets/soccer_quick_event_bar.dart';
+import 'package:team_sync/features/sports/services/sport_strategy.dart';
 
 class GameView extends StatefulWidget {
   final Season season;
@@ -64,6 +67,8 @@ class _GameViewState extends State<GameView>
   }
 
   dynamic _createEventListener;
+  dynamic _quickCreateEventListener;
+  dynamic _quickCreateSoccerEventListener;
   dynamic _advanceGameListener;
   dynamic _sendTweetListener;
   dynamic _loadSettingsListener;
@@ -77,6 +82,22 @@ class _GameViewState extends State<GameView>
         (event, eventContext) async {
       final parsedEvent = event.eventData as GameEvent?;
       await _editEvent(event: parsedEvent);
+    });
+
+    _quickCreateEventListener = widget.eventEmitter.on(
+        'quickCreateBasketballEvent', context, (event, eventContext) async {
+      final payload = event.eventData;
+      if (payload is QuickBasketballEventPayload) {
+        await _handleQuickBasketballEvent(payload);
+      }
+    });
+
+    _quickCreateSoccerEventListener = widget.eventEmitter.on(
+        'quickCreateSoccerEvent', context, (event, eventContext) async {
+      final payload = event.eventData;
+      if (payload is QuickSoccerEventPayload) {
+        await _handleQuickSoccerEvent(payload);
+      }
     });
 
     widget.eventEmitter.on('createEventSpeech', context,
@@ -141,6 +162,8 @@ class _GameViewState extends State<GameView>
   @override
   void dispose() {
     _createEventListener?.cancel();
+    _quickCreateEventListener?.cancel();
+    _quickCreateSoccerEventListener?.cancel();
     _advanceGameListener?.cancel();
     _endGameListener?.cancel();
     _sendTweetListener?.cancel();
@@ -184,8 +207,9 @@ class _GameViewState extends State<GameView>
             final loc = AppLocalizations.of(context)!;
             return AlertDialog(
               title: Text(loc.addAssistQuestion),
-              content: const Text(
-                  "Was this goal assisted? Select 'Yes' to assign an assist or 'No' for unassisted goal."),
+              content: Text(SportStrategy.isBasketball
+                  ? "Was this basket assisted? Select 'Yes' to assign an assist or 'No' for unassisted."
+                  : "Was this goal assisted? Select 'Yes' to assign an assist or 'No' for unassisted goal."),
               actions: [
                 TextButton(
                   child: const Text("Yes"),
@@ -216,7 +240,9 @@ class _GameViewState extends State<GameView>
         });
 
         // Now send the goal tweet with assist information (if any)
-        await _sendGoalTweet(goalEventId, assistPlayer);
+        if (!SportStrategy.isBasketball) {
+          await _sendGoalTweet(goalEventId, assistPlayer);
+        }
       });
     }
 
@@ -504,12 +530,11 @@ class _GameViewState extends State<GameView>
 
     final assistEvent = assistEvents
         .where((e) =>
-            event.eventType == 'Shot' &&
-                event.eventData == ShotResult.goal.index &&
-                (((e.id == event.id + 1) ||
-                        e.eventMinute == event.eventMinute) &&
-                    e.eventType == 'Assist') ||
-            e.eventData == event.id)
+            (e.eventData > 0 && e.eventData == event.id) ||
+            (event.isGoalEvent &&
+                ((e.id == event.id + 1) ||
+                    (event.eventMinute > 0 &&
+                        e.eventMinute == event.eventMinute))))
         .firstOrNull;
 
     // Determine event color based on type
@@ -641,9 +666,10 @@ class _GameViewState extends State<GameView>
 
           await DatabaseService.instance
               .delete('Events', key: event.id.toString());
-          setState(() {
-            _game.updateScore();
-          });
+          await _game.updateScore();
+          if (mounted) {
+            setState(() {});
+          }
           EventService().eventEmitter.emit('eventCreated');
         },
         child: eventCard);
@@ -857,10 +883,9 @@ class _GameViewState extends State<GameView>
                   ),
                   const SizedBox(width: 8),
                 ],
-                if (event.eventMinute > 0 &&
-                    (event.eventType == 'Shot' ||
-                        event.eventType == 'PenaltyKick') &&
-                    event.eventData == ShotResult.goal.index)
+                if (isGoal &&
+                    (SportStrategy.isBasketball ||
+                        (!event.isFromImport && event.eventMinute != 0)))
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
@@ -875,13 +900,17 @@ class _GameViewState extends State<GameView>
                       ),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
-                        color: eventColor.withValues(alpha: 0.4),
+                        color: eventColor.withValues(alpha: 0.3),
                         width: 2,
                       ),
                     ),
                     child: Text(
-                      _game.getScore(widget.season.teamId,
-                          minute: event.eventMinute),
+                      _game.getScore(
+                        widget.season.teamId,
+                        minute:
+                            event.eventMinute > 0 ? event.eventMinute : null,
+                        atEvent: event,
+                      ),
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
@@ -908,8 +937,8 @@ class _GameViewState extends State<GameView>
             ),
             child: Row(
               children: [
-                const Icon(
-                  Icons.sports_soccer,
+                Icon(
+                  SportStrategy.current.sportIcon,
                   size: 14,
                   color: Colors.green,
                 ),
@@ -1135,8 +1164,8 @@ class _GameViewState extends State<GameView>
                   ),
                   child: Row(
                     children: [
-                      const Icon(
-                        Icons.sports_soccer,
+                      Icon(
+                        SportStrategy.current.sportIcon,
                         size: 20,
                         color: Colors.green,
                       ),
@@ -1175,9 +1204,9 @@ class _GameViewState extends State<GameView>
           ),
         ),
         // Score display for goals
-        if (event.eventMinute > 0 &&
-            (event.eventType == 'Shot' || event.eventType == 'PenaltyKick') &&
-            event.eventData == ShotResult.goal.index) ...[
+        if (isGoal &&
+            (SportStrategy.isBasketball ||
+                (!event.isFromImport && event.eventMinute != 0))) ...[
           if (!kIsWeb)
             Container(
               margin: const EdgeInsets.only(left: 8),
@@ -1208,7 +1237,11 @@ class _GameViewState extends State<GameView>
               ),
             ),
             child: Text(
-              _game.getScore(widget.season.teamId, minute: event.eventMinute),
+              _game.getScore(
+                widget.season.teamId,
+                minute: event.eventMinute > 0 ? event.eventMinute : null,
+                atEvent: event,
+              ),
               style: TextStyle(
                 fontSize: 26,
                 fontWeight: FontWeight.bold,
@@ -1227,10 +1260,16 @@ class _GameViewState extends State<GameView>
       return Colors.green;
     } else if (event.eventType == 'Assist') {
       return Colors.lightGreen;
-    } else if (event.eventType == 'Save') {
+    } else if (event.eventType == 'Save' || event.eventType == 'Rebound') {
       return Colors.blue;
-    } else if (event.eventType == 'Shot') {
+    } else if (event.eventType == 'Shot' || event.eventType == 'Miss') {
       return Colors.orange;
+    } else if (event.eventType == 'Steal') {
+      return Colors.deepPurple;
+    } else if (event.eventType == 'Block') {
+      return Colors.blueGrey;
+    } else if (event.eventType == 'Turnover') {
+      return Colors.brown;
     } else if (event.eventType == 'Card') {
       return event.eventData == 2 ? Colors.red : Colors.amber;
     } else if (event.eventType == 'Foul') {
@@ -1265,7 +1304,7 @@ class _GameViewState extends State<GameView>
             child: Row(
               children: [
                 Icon(
-                  Icons.sports_soccer,
+                  SportStrategy.current.sportIcon,
                   color: widget.season.team.color1,
                   size: 24,
                 ),
@@ -1291,7 +1330,7 @@ class _GameViewState extends State<GameView>
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Icon(
-                            Icons.sports_soccer_outlined,
+                            SportStrategy.current.sportIcon,
                             size: 64,
                             color: Colors.grey.shade400,
                           ),
@@ -1347,15 +1386,25 @@ class _GameViewState extends State<GameView>
 
       // Generate tweet text with assist information
       String tweetText;
-      if (goalEvent.player != null) {
-        tweetText =
-            '(${goalEvent.eventMinute}\') Goal by ${goalEvent.player!.displayName}';
+      if (SportStrategy.isBasketball) {
+        final scorer = goalEvent.player != null
+            ? goalEvent.player!.displayName
+            : goalEvent.team.shortName;
+        tweetText = '${goalEvent.display} by $scorer';
+        if (assistPlayer != null) {
+          tweetText += '\nAssist: ${assistPlayer.displayName}';
+        }
+      } else if (goalEvent.player != null) {
+        final minPrefix =
+            goalEvent.eventMinute > 0 ? '(${goalEvent.eventMinute}\') ' : '';
+        tweetText = '${minPrefix}Goal by ${goalEvent.player!.displayName}';
         if (assistPlayer != null) {
           tweetText += '\nAssist: ${assistPlayer.displayName}';
         }
       } else {
-        tweetText =
-            '(${goalEvent.eventMinute}\') Goal by ${goalEvent.team.shortName}';
+        final minPrefix =
+            goalEvent.eventMinute > 0 ? '(${goalEvent.eventMinute}\') ' : '';
+        tweetText = '${minPrefix}Goal by ${goalEvent.team.shortName}';
       }
 
       tweetText = '$tweetText\n\n${_game.tweetStatusAtEvent(goalEvent)}';
@@ -1392,7 +1441,7 @@ class _GameViewState extends State<GameView>
             teamId: widget.season.teamId,
             team: widget.season.team,
             imageFile: playerImageFile,
-            eventContext: 'GOAL!',
+            eventContext: SportStrategy.isBasketball ? goalEvent.display : 'GOAL!',
           );
         } else if (forceTweet) {
           if (!mounted) return;
@@ -1458,23 +1507,35 @@ class _GameViewState extends State<GameView>
       return;
     }
 
-    if (!showGeneric && event?.eventType == 'PenaltyKick') {
+    final isBasketball = SportStrategy.isBasketball;
+
+    if (!isBasketball && !showGeneric && event?.eventType == 'PenaltyKick') {
       _showPenaltyKickOverlay(event!);
       return;
     }
 
-    final eventEntries = [
-      'Save',
-      'Shot',
-      'Assist',
-      'Offsides',
-      'Foul',
-      'Corner',
-      'Penalty Kick',
-      'Yellow Card',
-      '2nd Yellow Card',
-      'Red Card'
-    ]
+    final eventEntries = (isBasketball
+            ? const [
+                'Shot',
+                'Rebound',
+                'Assist',
+                'Steal',
+                'Block',
+                'Turnover',
+                'Foul',
+              ]
+            : const [
+                'Save',
+                'Shot',
+                'Assist',
+                'Offsides',
+                'Foul',
+                'Corner',
+                'Penalty Kick',
+                'Yellow Card',
+                '2nd Yellow Card',
+                'Red Card',
+              ])
         .map((t) => DropdownMenuEntry<String>(
             value: t,
             label: t,
@@ -1483,13 +1544,21 @@ class _GameViewState extends State<GameView>
                     WidgetStateProperty.all(const TextStyle(fontSize: 18)))))
         .toList(growable: false);
 
-    final eventPeriods = [
-      '1st Half',
-      '2nd Half',
-      '1st Half Overtime',
-      '2nd Half Overtime',
-      'Penalty Kicks'
-    ]
+    final eventPeriods = (isBasketball
+            ? const [
+                '1st Quarter',
+                '2nd Quarter',
+                '3rd Quarter',
+                '4th Quarter',
+                'Overtime',
+              ]
+            : const [
+                '1st Half',
+                '2nd Half',
+                '1st Half Overtime',
+                '2nd Half Overtime',
+                'Penalty Kicks',
+              ])
         .map((t) => DropdownMenuEntry<String>(
             value: t,
             label: t,
@@ -1497,54 +1566,163 @@ class _GameViewState extends State<GameView>
                 textStyle:
                     WidgetStateProperty.all(const TextStyle(fontSize: 18)))))
         .toList(growable: false);
+
+    int normalizeBasketballPeriod(int p) {
+      if (p <= 2) return 1;
+      if (p <= 4) return 3;
+      if (p <= 6) return 5;
+      if (p == 7 || p == 9) return 7;
+      return 8;
+    }
+
+    String basketballPeriodLabel(int p) {
+      switch (normalizeBasketballPeriod(p)) {
+        case 1:
+          return '1st Quarter';
+        case 3:
+          return '2nd Quarter';
+        case 5:
+          return '3rd Quarter';
+        case 7:
+          return '4th Quarter';
+        case 8:
+          return 'Overtime';
+        default:
+          return '1st Quarter';
+      }
+    }
 
     List<Player> awayTeamPlayers =
         await Player.listFromTeamIdSeasonId(_game.awayTeam.id, _game.seasonId);
     List<Player> homeTeamPlayers =
         await Player.listFromTeamIdSeasonId(_game.homeTeam.id, _game.seasonId);
 
-    int defaultPeriod = _game.gameEvents.isNotEmpty 
-        ? _game.gameEvents.last.eventPeriod 
+    int defaultPeriod = _game.gameEvents.isNotEmpty
+        ? _game.gameEvents.last.eventPeriod
         : _game.gameStatus.index;
 
+    if (isBasketball) {
+      defaultPeriod = normalizeBasketballPeriod(defaultPeriod);
+    }
+
+    final defaultTeam = isBasketball
+        ? (_game.homeTeam.id == widget.season.teamId
+            ? _game.homeTeam
+            : _game.awayTeam)
+        : _game.awayTeam;
+
     event ??= GameEvent.initial(
-        team: event?.team ?? _game.awayTeam,
+        team: defaultTeam,
         game: _game,
         seasonId: _game.seasonId,
-        eventType: event?.eventType ?? 'Shot',
-        eventMinute: event?.eventMinute ?? -1,
-        eventPeriod: event?.eventPeriod == null || event?.eventPeriod == -1 ? defaultPeriod : event!.eventPeriod,
-        eventUrls: event?.eventUrls ?? '',
-        eventData: event?.eventData ?? ShotResult.offTarget.index);
+        eventType: isBasketball ? 'Point' : 'Shot',
+        eventMinute: -1,
+        eventPeriod: defaultPeriod,
+        eventUrls: '',
+        eventData: isBasketball ? 2 : ShotResult.offTarget.index);
 
-    if (event.eventType == 'Save' && event.player == null) {
+    if (!isBasketball && event.eventType == 'Save' && event.player == null) {
       event.player = _getLastSavePlayer(event.team.id);
     }
 
-    final initialStatus = event.eventPeriod == -1
-        ? _game.gameStatus == GameStatus.firstHalf
-            ? '1st Half'
-            : _game.gameStatus == GameStatus.secondHalf
-                ? '2nd Half'
-                : _game.gameStatus == GameStatus.firstHalfOvertime
-                    ? '1st Half Overtime'
-                    : _game.gameStatus == GameStatus.secondHalfOvertime
-                        ? '2nd Half Overtime'
-                        : ''
-        : event.eventPeriod == 1
-            ? '1st Half'
-            : event.eventPeriod == 3
-                ? '2nd Half'
-                : event.eventPeriod == 5
-                    ? '1st Half Overtime'
-                    : event.eventPeriod == 7
-                        ? '2nd Half Overtime'
-                        : event.eventPeriod == 8
-                            ? 'Penalty Kicks'
-                            : '';
+    if (isBasketball && event.eventPeriod <= 0) {
+      event.eventPeriod = defaultPeriod;
+    }
 
-    event.eventPeriod =
-        event.eventPeriod == -1 ? _game.gameStatus.index : event.eventPeriod;
+    if (isBasketball && event.eventType == 'Shot') {
+      if (event.eventData == ShotResult.goal.index) {
+        event.eventType = 'Point';
+        event.eventData = 2;
+      } else {
+        event.eventType = 'Miss';
+        event.eventData = 2;
+      }
+    }
+
+    if (event.player != null && event.player!.id != -2) {
+      final teamRoster = event.team.id == _game.homeTeam.id
+          ? homeTeamPlayers
+          : awayTeamPlayers;
+      final matched =
+          teamRoster.where((p) => p.id == event!.player!.id).firstOrNull;
+      if (matched != null) {
+        event.player = matched;
+      }
+    }
+
+    final initialStatus = isBasketball
+        ? basketballPeriodLabel(event.eventPeriod)
+        : event.eventPeriod == -1
+            ? _game.gameStatus == GameStatus.firstHalf
+                ? '1st Half'
+                : _game.gameStatus == GameStatus.secondHalf
+                    ? '2nd Half'
+                    : _game.gameStatus == GameStatus.firstHalfOvertime
+                        ? '1st Half Overtime'
+                        : _game.gameStatus == GameStatus.secondHalfOvertime
+                            ? '2nd Half Overtime'
+                            : ''
+            : event.eventPeriod == 1
+                ? '1st Half'
+                : event.eventPeriod == 3
+                    ? '2nd Half'
+                    : event.eventPeriod == 5
+                        ? '1st Half Overtime'
+                        : event.eventPeriod == 7
+                            ? '2nd Half Overtime'
+                            : event.eventPeriod == 8
+                                ? 'Penalty Kicks'
+                                : '';
+
+    event.eventPeriod = isBasketball
+        ? normalizeBasketballPeriod(event.eventPeriod)
+        : (event.eventPeriod == -1 ? _game.gameStatus.index : event.eventPeriod);
+
+    String selectedUiEventType;
+    String selectedBasketballResult = '';
+
+    if (isBasketball) {
+      if (event.eventType == 'Point' || event.eventType == 'Miss') {
+        selectedUiEventType = 'Shot';
+        if (event.eventType == 'Point' && event.eventData == 3) {
+          selectedBasketballResult = '3PT Made';
+        } else if (event.eventType == 'Miss' && event.eventData == 3) {
+          selectedBasketballResult = '3PT Missed';
+        } else if (event.eventType == 'Point' && event.eventData == 1) {
+          selectedBasketballResult = 'FT Made';
+        } else if (event.eventType == 'Miss' && event.eventData == 1) {
+          selectedBasketballResult = 'FT Missed';
+        } else if (event.eventType == 'Miss' && event.eventData == 2) {
+          selectedBasketballResult = '2PT Missed';
+        } else {
+          selectedBasketballResult = '2PT Made';
+          event.eventType = 'Point';
+          event.eventData = 2;
+        }
+      } else if (event.eventType == 'Rebound') {
+        selectedUiEventType = 'Rebound';
+        if (event.eventData == 2) {
+          selectedBasketballResult = 'Offensive';
+        } else {
+          selectedBasketballResult = 'Defensive';
+          event.eventData = 3;
+        }
+      } else {
+        selectedUiEventType = event.eventType;
+      }
+    } else {
+      if (event.eventType == 'Card') {
+        selectedUiEventType = event.eventData == 1
+            ? '2nd Yellow Card'
+            : event.eventData == 2
+                ? 'Red Card'
+                : 'Yellow Card';
+      } else if (event.eventType == 'PenaltyKick') {
+        selectedUiEventType = 'Penalty Kick';
+      } else {
+        selectedUiEventType = event.eventType;
+      }
+    }
 
     final initialShotResult = event.eventData == ShotResult.goal.index
         ? 'Goal'
@@ -1599,6 +1777,34 @@ class _GameViewState extends State<GameView>
                     WidgetStateProperty.all(const TextStyle(fontSize: 18)))))
         .toList(growable: false);
 
+    final basketballShotResultEntries = const [
+      '2PT Made',
+      '2PT Missed',
+      '3PT Made',
+      '3PT Missed',
+      'FT Made',
+      'FT Missed',
+    ]
+        .map((t) => DropdownMenuEntry<String>(
+            value: t,
+            label: t,
+            style: ButtonStyle(
+                textStyle:
+                    WidgetStateProperty.all(const TextStyle(fontSize: 18)))))
+        .toList(growable: false);
+
+    final basketballReboundResultEntries = const [
+      'Defensive',
+      'Offensive',
+    ]
+        .map((t) => DropdownMenuEntry<String>(
+            value: t,
+            label: t,
+            style: ButtonStyle(
+                textStyle:
+                    WidgetStateProperty.all(const TextStyle(fontSize: 18)))))
+        .toList(growable: false);
+
     final ownGoalPlayer = Player(
       id: -2,
       teamId: event.team.id,
@@ -1623,16 +1829,20 @@ class _GameViewState extends State<GameView>
                     child: SingleChildScrollView(
                       child: Column(children: [
                         RadioGroup(
-                            groupValue: event!.team == _game.homeTeam ? 0 : 1,
+                            groupValue:
+                                event!.team.id == _game.homeTeam.id ? 0 : 1,
                             onChanged: (value) {
                               setModalState(() {
-                                if (value == 0) {
-                                  event!.team = _game.homeTeam;
-                                  playerEntries = homePlayerEntries;
-                                } else {
-                                  event!.team = _game.awayTeam;
-                                  playerEntries = awayPlayerEntries;
+                                final newTeam = value == 0
+                                    ? _game.homeTeam
+                                    : _game.awayTeam;
+                                if (event!.team.id != newTeam.id) {
+                                  event.player = null;
                                 }
+                                event.team = newTeam;
+                                playerEntries = value == 0
+                                    ? homePlayerEntries
+                                    : awayPlayerEntries;
                               });
                             },
                             child: Row(children: [
@@ -1653,16 +1863,30 @@ class _GameViewState extends State<GameView>
                             onSelected: (eventPeriod) async {
                               int period = 1;
 
-                              if (eventPeriod == '1st Half') {
-                                period = 1;
-                              } else if (eventPeriod == '2nd Half') {
-                                period = 3;
-                              } else if (eventPeriod == '1st Half Overtime') {
-                                period = 5;
-                              } else if (eventPeriod == '2nd Half Overtime') {
-                                period = 7;
-                              } else if (eventPeriod == 'Penalty Kicks') {
-                                period = 8;
+                              if (isBasketball) {
+                                if (eventPeriod == '1st Quarter') {
+                                  period = 1;
+                                } else if (eventPeriod == '2nd Quarter') {
+                                  period = 3;
+                                } else if (eventPeriod == '3rd Quarter') {
+                                  period = 5;
+                                } else if (eventPeriod == '4th Quarter') {
+                                  period = 7;
+                                } else if (eventPeriod == 'Overtime') {
+                                  period = 8;
+                                }
+                              } else {
+                                if (eventPeriod == '1st Half') {
+                                  period = 1;
+                                } else if (eventPeriod == '2nd Half') {
+                                  period = 3;
+                                } else if (eventPeriod == '1st Half Overtime') {
+                                  period = 5;
+                                } else if (eventPeriod == '2nd Half Overtime') {
+                                  period = 7;
+                                } else if (eventPeriod == 'Penalty Kicks') {
+                                  period = 8;
+                                }
                               }
                               setModalState(() {
                                 event!.eventPeriod = period;
@@ -1675,8 +1899,31 @@ class _GameViewState extends State<GameView>
                             dropdownMenuEntries: eventPeriods),
                         const SizedBox(height: 30),
                         DropdownMenu(
-                            initialSelection: event.eventType,
+                            initialSelection: selectedUiEventType,
                             onSelected: (eventType) async {
+                              if (isBasketball) {
+                                setModalState(() {
+                                  selectedUiEventType = eventType!;
+                                  if (selectedUiEventType == 'Shot') {
+                                    selectedBasketballResult = '2PT Made';
+                                    event!.eventType = 'Point';
+                                    event.eventData = 2;
+                                  } else if (selectedUiEventType == 'Rebound') {
+                                    selectedBasketballResult = 'Defensive';
+                                    event!.eventType = 'Rebound';
+                                    event.eventData = 3;
+                                  } else {
+                                    selectedBasketballResult = '';
+                                    if (event!.eventType !=
+                                        selectedUiEventType) {
+                                      event.eventType = selectedUiEventType;
+                                      event.eventData = 0;
+                                    }
+                                  }
+                                });
+                                return;
+                              }
+
                               String type = eventType!.replaceAll(' ', '');
                               int data = 0;
 
@@ -1699,6 +1946,7 @@ class _GameViewState extends State<GameView>
                               }
 
                               setModalState(() {
+                                selectedUiEventType = eventType;
                                 event!.eventType = type;
                                 event.eventData = data;
                               });
@@ -1709,13 +1957,17 @@ class _GameViewState extends State<GameView>
                                 style: TextStyle(fontSize: 18)),
                             dropdownMenuEntries: eventEntries),
                         Visibility(
-                            visible: playerEntries.isNotEmpty && event.eventType != 'Corner',
+                            visible: playerEntries.isNotEmpty &&
+                                event.eventType != 'Corner',
                             child: const SizedBox(height: 30)),
                         Visibility(
-                            visible: playerEntries.isNotEmpty && event.eventType != 'Corner',
+                            visible: playerEntries.isNotEmpty &&
+                                event.eventType != 'Corner',
                             child: DropdownMenu(
+                                key: ValueKey('player_${event.team.id}'),
                                 enabled: (playerEntries.isNotEmpty) ||
-                                    (event.eventType == 'Shot' &&
+                                    (!isBasketball &&
+                                        event.eventType == 'Shot' &&
                                         event.eventData ==
                                             ShotResult.goal.index),
                                 menuHeight: 700,
@@ -1732,11 +1984,59 @@ class _GameViewState extends State<GameView>
                                 dropdownMenuEntries: playerEntries)),
                         const SizedBox(height: 30),
                         Visibility(
-                            visible: event.eventType == 'Shot' ||
-                                event.eventType == 'PenaltyKick',
-                            child: DropdownMenu(
-                                initialSelection: initialShotResult,
+                            visible: isBasketball
+                                ? (selectedUiEventType == 'Shot' ||
+                                    selectedUiEventType == 'Rebound')
+                                : (event.eventType == 'Shot' ||
+                                    event.eventType == 'PenaltyKick'),
+                            child: DropdownMenu<String>(
+                                key: ValueKey('result_$selectedUiEventType'),
+                                initialSelection: isBasketball
+                                    ? selectedBasketballResult
+                                    : initialShotResult,
                                 onSelected: (shotResult) async {
+                                  if (isBasketball) {
+                                    setModalState(() {
+                                      selectedBasketballResult =
+                                          shotResult ?? '';
+                                      switch (shotResult) {
+                                        case '2PT Made':
+                                          event!.eventType = 'Point';
+                                          event.eventData = 2;
+                                          break;
+                                        case '2PT Missed':
+                                          event!.eventType = 'Miss';
+                                          event.eventData = 2;
+                                          break;
+                                        case '3PT Made':
+                                          event!.eventType = 'Point';
+                                          event.eventData = 3;
+                                          break;
+                                        case '3PT Missed':
+                                          event!.eventType = 'Miss';
+                                          event.eventData = 3;
+                                          break;
+                                        case 'FT Made':
+                                          event!.eventType = 'Point';
+                                          event.eventData = 1;
+                                          break;
+                                        case 'FT Missed':
+                                          event!.eventType = 'Miss';
+                                          event.eventData = 1;
+                                          break;
+                                        case 'Defensive':
+                                          event!.eventType = 'Rebound';
+                                          event.eventData = 3;
+                                          break;
+                                        case 'Offensive':
+                                          event!.eventType = 'Rebound';
+                                          event.eventData = 2;
+                                          break;
+                                      }
+                                    });
+                                    return;
+                                  }
+
                                   int result = -1;
 
                                   if (shotResult == 'Goal') {
@@ -1757,15 +2057,25 @@ class _GameViewState extends State<GameView>
                                 },
                                 width: double.infinity,
                                 textStyle: const TextStyle(fontSize: 18),
-                                label: const Text('Shot Result',
-                                    style: TextStyle(fontSize: 18)),
-                                dropdownMenuEntries: shotResultEntries)),
+                                label: Text(
+                                    isBasketball &&
+                                            selectedUiEventType == 'Rebound'
+                                        ? 'Rebound Type'
+                                        : 'Shot Result',
+                                    style: const TextStyle(fontSize: 18)),
+                                dropdownMenuEntries: isBasketball
+                                    ? (selectedUiEventType == 'Rebound'
+                                        ? basketballReboundResultEntries
+                                        : basketballShotResultEntries)
+                                    : shotResultEntries)),
                         const SizedBox(height: 20),
                         Visibility(
-                            visible: ((event.eventType == 'Shot' ||
-                                        event.eventType == 'PenaltyKick') &&
-                                    event.eventData == ShotResult.goal.index) ||
-                                event.eventType == 'Assist',
+                            visible: !isBasketball &&
+                                (((event.eventType == 'Shot' ||
+                                            event.eventType == 'PenaltyKick') &&
+                                        event.eventData ==
+                                            ShotResult.goal.index) ||
+                                    event.eventType == 'Assist'),
                             child: Row(children: [
                               Expanded(
                                   child: TextFormField(
@@ -1803,8 +2113,8 @@ class _GameViewState extends State<GameView>
                               TextButton(
                                   onPressed: () async {
                                     if (mounted) {
-                                      final canSave = ((event!.eventType ==
-                                                      'Shot' ||
+                                      final canSave = isBasketball ||
+                                          ((event!.eventType == 'Shot' ||
                                                   event.eventType ==
                                                       'PenaltyKick') &&
                                               (event.eventData ==
@@ -1819,7 +2129,7 @@ class _GameViewState extends State<GameView>
                                       Navigator.pop(context);
                                       setState(() {});
 
-                                      await _saveEvent(event);
+                                      await _saveEvent(event!);
                                     }
                                   },
                                   child: Text(loc.save,
@@ -1942,8 +2252,289 @@ class _GameViewState extends State<GameView>
     }
   }
 
-  Future<bool> _saveEvent(GameEvent event) async {
-    if (event.eventType == 'Shot' &&
+  String _shortBasketballPeriod(int period) {
+    switch (period) {
+      case 1:
+        return 'Q1';
+      case 3:
+        return 'Q2';
+      case 5:
+        return 'Q3';
+      case 7:
+        return 'Q4';
+      case 8:
+        return 'OT';
+      default:
+        return 'Q1';
+    }
+  }
+
+  Future<void> _handleQuickBasketballEvent(
+      QuickBasketballEventPayload payload) async {
+    if (kIsWeb) return;
+
+    if (payload.periodOverride == null &&
+        (_game.gameStatus == GameStatus.notStarted ||
+            _game.gameStatus == GameStatus.halftime ||
+            _game.gameStatus == GameStatus.overtimeNotStarted ||
+            _game.gameStatus == GameStatus.overtimeHalftime)) {
+      await _advanceGame();
+    }
+
+    int targetPeriod;
+    if (payload.periodOverride != null) {
+      targetPeriod = payload.periodOverride!;
+    } else {
+      final idx = _game.gameStatus.index;
+      if (idx <= 2) {
+        targetPeriod = 1;
+      } else if (idx <= 4) {
+        targetPeriod = 3;
+      } else if (idx <= 6) {
+        targetPeriod = 5;
+      } else if (idx == 7 || idx == 9) {
+        targetPeriod = 7;
+      } else {
+        targetPeriod = 8;
+      }
+    }
+
+    final mainEvent = GameEvent.initial(
+      team: payload.team,
+      game: _game,
+      seasonId: _game.seasonId,
+      eventType: payload.eventType,
+      eventMinute: -1,
+      eventPeriod: targetPeriod,
+      eventUrls: '',
+      eventData: payload.eventData,
+    )..player = payload.player;
+
+    final savedMain = await _saveEvent(mainEvent, skipAssistPrompt: true);
+    if (!savedMain) return;
+
+    final createdIds = <int>[mainEvent.id];
+
+    if (payload.assistPlayer != null) {
+      final assistEvent = Assist(
+        id: -1,
+        index: -1,
+        player: payload.assistPlayer,
+        team: payload.team,
+        game: _game,
+        seasonId: _game.seasonId,
+        eventType: 'Assist',
+        eventMinute: -1,
+        eventPeriod: targetPeriod,
+        eventUrls: '',
+        eventData: mainEvent.id,
+      );
+      final savedAssist = await _saveEvent(assistEvent, skipAssistPrompt: true);
+      if (savedAssist) {
+        createdIds.add(assistEvent.id);
+      }
+    }
+
+    if (!mounted) return;
+
+    final periodLabel = _shortBasketballPeriod(targetPeriod);
+    final subject = payload.player != null
+        ? payload.player!.displayName
+        : payload.team.shortName;
+    final assistSuffix = payload.assistPlayer != null
+        ? ' (Ast: ${payload.assistPlayer!.lastName.isNotEmpty ? payload.assistPlayer!.lastName : payload.assistPlayer!.displayName})'
+        : '';
+
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.clearSnackBars();
+    messenger.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 3),
+        content: Text('$subject: ${payload.label}$assistSuffix • $periodLabel'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () {
+            _undoQuickEvents(createdIds);
+          },
+        ),
+      ),
+    );
+  }
+
+  String _shortSoccerPeriod(int period) {
+    switch (period) {
+      case 1:
+        return '1H';
+      case 3:
+        return '2H';
+      case 5:
+        return 'OT1';
+      case 7:
+        return 'OT2';
+      case 8:
+        return 'PK';
+      default:
+        return '1H';
+    }
+  }
+
+  Future<void> _handleQuickSoccerEvent(
+      QuickSoccerEventPayload payload) async {
+    if (kIsWeb) return;
+
+    if (payload.periodOverride == null &&
+        (_game.gameStatus == GameStatus.notStarted ||
+            _game.gameStatus == GameStatus.halftime ||
+            _game.gameStatus == GameStatus.overtimeNotStarted ||
+            _game.gameStatus == GameStatus.overtimeHalftime)) {
+      await _advanceGame();
+    }
+
+    int targetPeriod;
+    if (payload.periodOverride != null) {
+      targetPeriod = payload.periodOverride!;
+    } else {
+      final idx = _game.gameStatus.index;
+      if (idx <= 2) {
+        targetPeriod = 1;
+      } else if (idx <= 4 || idx == 9) {
+        targetPeriod = 3;
+      } else if (idx <= 6) {
+        targetPeriod = 5;
+      } else if (idx == 7 || idx == 10) {
+        targetPeriod = 7;
+      } else {
+        targetPeriod = 8;
+      }
+    }
+
+    final eventMinute = payload.eventMinute > 0 ? payload.eventMinute : -1;
+
+    final mainEvent = GameEvent.initial(
+      team: payload.team,
+      game: _game,
+      seasonId: _game.seasonId,
+      eventType: payload.eventType,
+      eventMinute: eventMinute,
+      eventPeriod: targetPeriod,
+      eventUrls: '',
+      eventData: payload.eventData,
+    )..player = payload.player;
+
+    final savedMain = await _saveEvent(
+      mainEvent,
+      skipAssistPrompt: true,
+      skipAutoSavePrompt: true,
+    );
+    if (!savedMain) return;
+
+    final createdIds = <int>[mainEvent.id];
+
+    if (payload.eventType == 'Shot' &&
+        payload.eventData == ShotResult.onTargetSave.index) {
+      final defendingTeam = payload.team.id == _game.homeTeam.id
+          ? _game.awayTeam
+          : _game.homeTeam;
+      final autoSave = Save(
+        id: -1,
+        index: -1,
+        player: _getLastSavePlayer(defendingTeam.id),
+        team: defendingTeam,
+        game: _game,
+        seasonId: _game.seasonId,
+        eventType: 'Save',
+        eventMinute: -1,
+        eventPeriod: targetPeriod,
+        eventUrls: '',
+        eventData: mainEvent.id,
+      );
+      final savedAutoSave = await _saveEvent(
+        autoSave,
+        skipAssistPrompt: true,
+        skipAutoSavePrompt: true,
+      );
+      if (savedAutoSave) {
+        createdIds.add(autoSave.id);
+      }
+    }
+
+    if (payload.assistPlayer != null) {
+      final assistEvent = Assist(
+        id: -1,
+        index: -1,
+        player: payload.assistPlayer,
+        team: payload.team,
+        game: _game,
+        seasonId: _game.seasonId,
+        eventType: 'Assist',
+        eventMinute: eventMinute,
+        eventPeriod: targetPeriod,
+        eventUrls: '',
+        eventData: mainEvent.id,
+      );
+      final savedAssist = await _saveEvent(
+        assistEvent,
+        skipAssistPrompt: true,
+        skipAutoSavePrompt: true,
+      );
+      if (savedAssist) {
+        createdIds.add(assistEvent.id);
+      }
+    }
+
+    if (!mounted) return;
+
+    final periodLabel = _shortSoccerPeriod(targetPeriod);
+    final subject = payload.player?.id == -2
+        ? 'Own Goal (${payload.team.shortName})'
+        : payload.player != null
+            ? payload.player!.displayName
+            : payload.team.shortName;
+    final minuteSuffix = eventMinute > 0 ? " ($eventMinute')" : '';
+    final assistSuffix = payload.assistPlayer != null
+        ? ' (Ast: ${payload.assistPlayer!.lastName.isNotEmpty ? payload.assistPlayer!.lastName : payload.assistPlayer!.displayName})'
+        : '';
+
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.clearSnackBars();
+    messenger.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 3),
+        content: Text(
+            '$subject: ${payload.label}$minuteSuffix$assistSuffix • $periodLabel'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () {
+            _undoQuickEvents(createdIds);
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _undoQuickEvents(List<int> eventIds) async {
+    final idSet = eventIds.toSet();
+    _game.gameEvents.removeWhere((e) => idSet.contains(e.id));
+    _game.scoringEvents.removeWhere((e) => idSet.contains(e.id));
+    _game.shootoutEvents.removeWhere((e) => idSet.contains(e.id));
+    _game.allGameEvents.removeWhere((e) => idSet.contains(e.id));
+
+    for (final id in idSet) {
+      await DatabaseService.instance.delete('Events', key: id.toString());
+    }
+    await _game.updateScore();
+    if (mounted) {
+      setState(() {});
+    }
+    EventService().eventEmitter.emit('eventCreated');
+  }
+
+  Future<bool> _saveEvent(GameEvent event,
+      {bool skipAssistPrompt = false,
+      bool skipAutoSavePrompt = false}) async {
+    if (!SportStrategy.isBasketball &&
+        !skipAssistPrompt &&
+        event.eventType == 'Shot' &&
         event.eventData == ShotResult.goal.index &&
         event.eventMinute <= 0) {
       return false;
@@ -1995,7 +2586,12 @@ class _GameViewState extends State<GameView>
 
       await _game.updateScore();
 
-      bool showAssistDialog = event.isGoalEvent &&
+      final isFreeThrow = SportStrategy.isBasketball &&
+          event.eventType == 'Point' &&
+          event.eventData == 1;
+      bool showAssistDialog = !skipAssistPrompt &&
+          event.isGoalEvent &&
+          !isFreeThrow &&
           event.player?.id != -2 &&
           event.team.id == widget.season.teamId;
 
@@ -2034,7 +2630,9 @@ class _GameViewState extends State<GameView>
         }
       }
 
-      if (event.eventType == 'Shot' &&
+      if (!SportStrategy.isBasketball &&
+          !skipAutoSavePrompt &&
+          event.eventType == 'Shot' &&
           event.eventData == ShotResult.onTargetSave.index) {
         // Auto-create a Save event
         final team = event.team.id == _game.homeTeam.id

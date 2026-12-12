@@ -8,6 +8,15 @@ project 'Runner', {
   'Debug' => :debug,
   'Profile' => :release,
   'Release' => :release,
+  'Debug-TeamSync' => :debug,
+  'Profile-TeamSync' => :release,
+  'Release-TeamSync' => :release,
+  'Debug-soccer' => :debug,
+  'Profile-soccer' => :release,
+  'Release-soccer' => :release,
+  'Debug-basketball' => :debug,
+  'Profile-basketball' => :release,
+  'Release-basketball' => :release,
 }
 
 def flutter_root
@@ -40,5 +49,21 @@ end
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
+    target.build_configurations.each do |config|
+      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
+    end
+  end
+
+  # Fix Swift compiler ambiguity in RevenueCat PaywallColor with newer Xcode/Swift (CocoaPods & SPM)
+  [
+    File.join(installer.sandbox.root, 'RevenueCat/Sources/Paywalls/PaywallColor.swift'),
+    File.expand_path('../build/ios/SourcePackages/checkouts/purchases-ios-spm/Sources/Paywalls/PaywallColor.swift', __dir__)
+  ].each do |paywall_color_path|
+    if File.exist?(paywall_color_path)
+      File.chmod(0644, paywall_color_path)
+      contents = File.read(paywall_color_path)
+      patched = contents.gsub('fileprivate var _underlyingColor: (any Sendable)?', 'fileprivate let _underlyingColor: (any Sendable)?')
+      File.write(paywall_color_path, patched) if contents != patched
+    end
   end
 end

@@ -19,6 +19,7 @@ import 'package:team_sync/core/services/auth_service.dart';
 import 'package:team_sync/features/database_sharing/services/database_sharing_service.dart';
 import 'package:team_sync/core/services/locale_notifier.dart';
 import 'package:team_sync/core/services/subscription_service.dart';
+import 'package:team_sync/core/widgets/app_update_banner_shell.dart';
 import 'package:team_sync/features/sports/services/sport_strategy.dart';
 import 'package:team_sync/l10n/app_localizations.dart';
 
@@ -153,7 +154,7 @@ class MyApp extends StatelessWidget {
             return OrientationLocker(
               child: ShowCaseWidget(
                 builder: (context) => ResponsiveBreakpoints.builder(
-                  child: child!,
+                  child: AppUpdateBannerShell(child: child!),
                   breakpoints: [
                     const Breakpoint(start: 0, end: 450, name: MOBILE),
                     const Breakpoint(start: 451, end: 800, name: TABLET),

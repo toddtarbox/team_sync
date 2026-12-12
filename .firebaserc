@@ -13,6 +13,9 @@
         ],
         "landing": [
           "team-sync-soccer-web"
+        ],
+        "landing-basketball": [
+          "team-sync-basketball-web"
         ]
       }
     }

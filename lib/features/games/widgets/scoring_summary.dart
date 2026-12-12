@@ -1,7 +1,9 @@
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
+import 'package:team_sync/features/game_events/models/game_event.dart';
 import 'package:team_sync/features/games/models/game.dart';
 import 'package:team_sync/features/seasons/models/season.dart';
+import 'package:team_sync/features/sports/services/sport_strategy.dart';
 import 'package:team_sync/features/teams/models/team.dart';
 import 'package:team_sync/core/widgets/common/skeleton_container.dart';
 import 'package:team_sync/features/players/widgets/responsive_player_avatar.dart';
@@ -55,10 +57,11 @@ class _ScoringSummaryState extends State<ScoringSummary> {
                     final event = widget.game.scoringEvents[index];
                     final assistEvent = assistEvents
                         .where((e) =>
-                            (((e.id == event.id + 1) ||
-                                    e.eventMinute == event.eventMinute) &&
-                                e.eventType == 'Assist') ||
-                            e.eventData == event.id)
+                            (e.eventData > 0 && e.eventData == event.id) ||
+                            (event.isGoalEvent &&
+                                ((e.id == event.id + 1) ||
+                                    (event.eventMinute > 0 &&
+                                        e.eventMinute == event.eventMinute))))
                         .firstOrNull;
 
                     final opponent =
@@ -67,7 +70,7 @@ class _ScoringSummaryState extends State<ScoringSummary> {
                             : widget.game.awayTeam;
 
                     return ListTile(
-                        leading: AutoSizeText('${event.eventMinute}\'',
+                        leading: AutoSizeText(_formatEventTime(event),
                             minFontSize: 14),
                         title: event.team.id == widget.season.team.id
                             ? Row(
@@ -84,18 +87,25 @@ class _ScoringSummaryState extends State<ScoringSummary> {
                                   ],
                                   Expanded(
                                     child: AutoSizeText(
-                                        event.player?.displayName ?? '',
+                                        event.player?.displayName ??
+                                            event.team.shortName,
                                         minFontSize: 14),
                                   )
                                 ],
                               )
-                            : AutoSizeText(event.team.shortName,
+                            : AutoSizeText(
+                                event.player?.displayName ??
+                                    event.team.shortName,
                                 minFontSize: 14),
                         subtitle: (assistEvent?.player != null &&
                                 assistEvent!.player!.id != -2)
                             ? Row(
                                 children: [
-                                  AutoSizeText('Assisted by ', minFontSize: 14),
+                                  AutoSizeText(
+                                      SportStrategy.isBasketball
+                                          ? '${event.display} • Assisted by '
+                                          : 'Assisted by ',
+                                      minFontSize: 14),
                                   ResponsivePlayerAvatar(
                                       player: assistEvent.player!,
                                       avatarSize: 18,
@@ -111,19 +121,26 @@ class _ScoringSummaryState extends State<ScoringSummary> {
                                 ],
                               )
                             : AutoSizeText(
-                                event.team.id == widget.team.id &&
-                                        event.eventType == 'PenaltyKick'
-                                    ? 'PK'
-                                    : event.team.id == widget.season.team.id
-                                        ? (event.player == null ||
-                                                event.player?.id == -2)
-                                            ? 'Own goal by ${opponent.shortName}'
-                                            : ''
-                                        : '',
+                                SportStrategy.isBasketball
+                                    ? event.display
+                                    : event.team.id == widget.team.id &&
+                                            event.eventType == 'PenaltyKick'
+                                        ? 'PK'
+                                        : event.team.id == widget.season.team.id
+                                            ? (event.player == null ||
+                                                    event.player?.id == -2)
+                                                ? 'Own goal by ${opponent.shortName}'
+                                                : ''
+                                            : '',
                                 minFontSize: 14),
                         trailing: Text(
-                            widget.game.getScore(widget.season.teamId,
-                                minute: event.eventMinute),
+                            widget.game.getScore(
+                              widget.season.teamId,
+                              minute: event.eventMinute > 0
+                                  ? event.eventMinute
+                                  : null,
+                              atEvent: event,
+                            ),
                             style: const TextStyle(
                                 fontSize: 14, fontWeight: FontWeight.bold)));
                   },
@@ -131,6 +148,53 @@ class _ScoringSummaryState extends State<ScoringSummary> {
                     return const Divider(height: 1);
                   }));
         });
+  }
+
+  String _formatEventTime(GameEvent event) {
+    if (event.eventMinute > 0) {
+      return '${event.eventMinute}\'';
+    }
+    if (SportStrategy.isBasketball) {
+      switch (event.eventPeriod) {
+        case 1:
+        case 2:
+          return 'Q1';
+        case 3:
+        case 4:
+          return 'Q2';
+        case 5:
+        case 6:
+          return 'Q3';
+        case 7:
+          return 'Q4';
+        case 8:
+        case 10:
+          return 'OT';
+        default:
+          return '';
+      }
+    }
+    if (event.eventMinute < 0) {
+      switch (event.eventPeriod) {
+        case 1:
+        case 2:
+          return '1H';
+        case 3:
+        case 4:
+          return '2H';
+        case 5:
+        case 6:
+          return 'OT1';
+        case 7:
+          return 'OT2';
+        case 8:
+        case 11:
+          return 'PK';
+        default:
+          return '';
+      }
+    }
+    return '';
   }
 
   Widget _buildSkeleton() {

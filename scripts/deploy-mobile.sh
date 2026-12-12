@@ -1,5 +1,9 @@
 #!/bin/bash
 # Deploy mobile builds to TestFlight (iOS) and Google Play Internal Test Track (Android)
+#
+# Usage:
+#   ./scripts/deploy-mobile.sh [ios|android|all] [soccer|basketball|all]
+#   ./scripts/deploy-mobile.sh [soccer|basketball]   # Shorthand for: all <flavor>
 
 set -e
 
@@ -14,36 +18,120 @@ NC='\033[0m' # No Color
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-echo -e "${BLUE}🚀 TeamSync Mobile Deployment${NC}"
+# Load environment variables from .env file if present
+ENV_FILE="$PROJECT_ROOT/.env"
+if [ -f "$ENV_FILE" ]; then
+  set -a
+  source "$ENV_FILE"
+  set +a
+fi
+
+# Parse arguments (allow passing flavor as $1 shorthand, e.g. `./scripts/deploy-mobile.sh basketball`)
+ARG1=${1:-"all"}
+ARG2=${2:-"soccer"}
+
+case "$ARG1" in
+  soccer|basketball)
+    DEPLOY_TARGET="all"
+    FLAVOR="$ARG1"
+    ;;
+  ios|android|all)
+    DEPLOY_TARGET="$ARG1"
+    FLAVOR="$ARG2"
+    ;;
+  -h|--help|help)
+    echo "Usage: $0 [ios|android|all] [soccer|basketball|all]"
+    echo "       $0 [soccer|basketball]   (shorthand for: all <flavor>)"
+    exit 0
+    ;;
+  *)
+    echo -e "${RED}❌ Invalid deployment target or flavor: $ARG1${NC}"
+    echo "Usage: $0 [ios|android|all] [soccer|basketball|all]"
+    exit 1
+    ;;
+esac
+
+case "$FLAVOR" in
+  soccer|basketball|all)
+    ;;
+  *)
+    echo -e "${RED}❌ Invalid flavor: $FLAVOR${NC}"
+    echo "Usage: $0 [ios|android|all] [soccer|basketball|all]"
+    exit 1
+    ;;
+esac
+
+echo -e "${BLUE}🚀 TeamSync Mobile Deployment (Target: $DEPLOY_TARGET | Flavor: $FLAVOR)${NC}"
 echo "================================================"
 
-# Determine what to deploy (default to both)
-DEPLOY_TARGET=${1:-"all"}
-FLAVOR=${2:-"soccer"}
+# Resolve flavor-specific metadata
+get_app_display_name() {
+  local flavor=$1
+  if [ "$flavor" == "basketball" ]; then
+    echo "TeamSync Basketball"
+  else
+    echo "TeamSync Soccer"
+  fi
+}
 
-# Function to deploy to TestFlight
+get_android_package_name() {
+  local flavor=$1
+  if [ "$flavor" == "basketball" ]; then
+    echo "${ANDROID_PACKAGE_NAME_BASKETBALL:-com.tsquared.team_sync.basketball}"
+  else
+    echo "${ANDROID_PACKAGE_NAME_SOCCER:-${ANDROID_PACKAGE_NAME:-com.tsquared.team_sync.soccer}}"
+  fi
+}
+
+get_ios_bundle_id() {
+  local flavor=$1
+  if [ "$flavor" == "basketball" ]; then
+    echo "${IOS_BUNDLE_ID_BASKETBALL:-com.tsquared.teamsync.basketball}"
+  else
+    echo "${IOS_BUNDLE_ID_SOCCER:-${IOS_BUNDLE_ID:-com.tsquared.teamsync.soccer}}"
+  fi
+}
+
+# Function to deploy a specific flavor to TestFlight
 deploy_testflight() {
-  echo -e "${BLUE}📱 Deploying to TestFlight...${NC}"
+  local flavor=$1
+  local app_name
+  app_name=$(get_app_display_name "$flavor")
+  local bundle_id
+  bundle_id=$(get_ios_bundle_id "$flavor")
 
-  # Check if IPA exists
-  IPA_PATH="$PROJECT_ROOT/build/ios/ipa/team_sync.ipa"
-  if [ ! -f "$IPA_PATH" ]; then
-    echo -e "${RED}❌ Error: IPA file not found at $IPA_PATH${NC}"
-    echo "   Run a build first with: ./scripts/build.sh ios $FLAVOR"
+  echo -e "${BLUE}📱 Deploying $app_name ($bundle_id) to TestFlight...${NC}"
+
+  # Prefer flavor-tagged IPA in build/ios/, or a newer team_sync.ipa in build/ios/ipa/ built for this bundle ID
+  local ipa_path="$PROJECT_ROOT/build/ios/team_sync_${flavor}.ipa"
+  local legacy_flavor_ipa="$PROJECT_ROOT/build/ios/ipa/team_sync_${flavor}.ipa"
+  local default_ipa="$PROJECT_ROOT/build/ios/ipa/team_sync.ipa"
+  local dist_summary="$PROJECT_ROOT/build/ios/ipa/DistributionSummary.plist"
+
+  if [ ! -f "$ipa_path" ] && [ -f "$legacy_flavor_ipa" ]; then
+    mv "$legacy_flavor_ipa" "$ipa_path"
+  fi
+
+  if [ -f "$default_ipa" ] && { [ ! -f "$ipa_path" ] || [ "$default_ipa" -nt "$ipa_path" ]; }; then
+    if [ ! -f "$dist_summary" ] || grep -q "$bundle_id" "$dist_summary" 2>/dev/null; then
+      cp "$default_ipa" "$ipa_path"
+    fi
+  fi
+  if [ ! -f "$ipa_path" ]; then
+    ipa_path="$default_ipa"
+  fi
+  if [ ! -f "$ipa_path" ]; then
+    ipa_path="$PROJECT_ROOT/build/ios/ipa/TeamSync.ipa"
+  fi
+
+  if [ ! -f "$ipa_path" ]; then
+    echo -e "${RED}❌ Error: IPA file not found for $flavor (checked build/ios/ipa/team_sync_${flavor}.ipa and team_sync.ipa)${NC}"
+    echo "   Run a build first with: ./scripts/build.sh ios $flavor"
     return 1
   fi
 
-  # Use xcrun altool to upload to TestFlight
-  # Note: Requires App Store Connect credentials
-  # You can use app-specific password stored in keychain or pass via environment variables
-
-  echo -e "${YELLOW}ℹ️  Uploading IPA to TestFlight...${NC}"
+  echo -e "${YELLOW}ℹ️  Uploading $(basename "$ipa_path") ($app_name) to TestFlight...${NC}"
   echo "   This may take several minutes..."
-
-  # Option 1: Using xcrun altool (deprecated but still works)
-  # Note: You'll need to set these environment variables:
-  # - APPLE_ID: Your Apple ID email
-  # - APPLE_APP_SPECIFIC_PASSWORD: App-specific password from appleid.apple.com
 
   if [ -z "$APPLE_ID" ] || [ -z "$APPLE_APP_SPECIFIC_PASSWORD" ]; then
     echo -e "${YELLOW}⚠️  Apple credentials not found in environment${NC}"
@@ -59,29 +147,35 @@ deploy_testflight() {
   # Upload using xcrun altool
   if xcrun altool --upload-app \
     --type ios \
-    --file "$IPA_PATH" \
+    --file "$ipa_path" \
     --username "$APPLE_ID" \
     --password "$APPLE_APP_SPECIFIC_PASSWORD" \
     --verbose; then
-    echo -e "${GREEN}✅ Successfully uploaded to TestFlight${NC}"
+    echo -e "${GREEN}✅ Successfully uploaded $app_name to TestFlight${NC}"
     echo "   Build will be available for testing once it's processed by Apple"
     echo "   Check status at: https://appstoreconnect.apple.com"
     return 0
   else
-    echo -e "${RED}❌ TestFlight upload failed${NC}"
+    echo -e "${RED}❌ TestFlight upload failed for $app_name${NC}"
     return 1
   fi
 }
 
-# Function to deploy to Google Play Internal Test Track
+# Function to deploy a specific flavor to Google Play Internal Test Track
 deploy_google_play() {
-  echo -e "${BLUE}🤖 Deploying to Google Play Internal Test Track...${NC}"
+  local flavor=$1
+  local app_name
+  app_name=$(get_app_display_name "$flavor")
+  local package_name
+  package_name=$(get_android_package_name "$flavor")
+
+  echo -e "${BLUE}🤖 Deploying $app_name ($package_name) to Google Play Internal Test Track...${NC}"
 
   # Check if AAB exists
-  AAB_PATH="$PROJECT_ROOT/build/app/outputs/bundle/${FLAVOR}Release/app-${FLAVOR}-release.aab"
-  if [ ! -f "$AAB_PATH" ]; then
-    echo -e "${RED}❌ Error: AAB file not found at $AAB_PATH${NC}"
-    echo "   Run a build first with: ./scripts/build.sh android $FLAVOR"
+  local aab_path="$PROJECT_ROOT/build/app/outputs/bundle/${flavor}Release/app-${flavor}-release.aab"
+  if [ ! -f "$aab_path" ]; then
+    echo -e "${RED}❌ Error: AAB file not found at $aab_path${NC}"
+    echo "   Run a build first with: ./scripts/build.sh android $flavor"
     return 1
   fi
 
@@ -117,8 +211,6 @@ deploy_google_play() {
     }
   fi
 
-  # Use Google Play API to upload
-  # This requires the google-api-python-client
   UPLOAD_SCRIPT="$SCRIPT_DIR/google-play-upload.py"
 
   if [ ! -f "$UPLOAD_SCRIPT" ]; then
@@ -126,13 +218,11 @@ deploy_google_play() {
     create_google_play_upload_script "$UPLOAD_SCRIPT"
   fi
 
-  # Check if Python and required packages are available
   if ! command -v python3 &> /dev/null; then
     echo -e "${RED}❌ Python 3 is required but not found${NC}"
     return 1
   fi
 
-  # Install required Python packages if needed
   if ! python3 -c "import googleapiclient" &> /dev/null; then
     echo -e "${YELLOW}⚠️  Installing Google API Python client...${NC}"
     pip3 install --upgrade google-api-python-client google-auth-httplib2 google-auth-oauthlib || {
@@ -141,26 +231,25 @@ deploy_google_play() {
     }
   fi
 
-  echo -e "${YELLOW}ℹ️  Uploading AAB to Google Play Internal Test Track...${NC}"
+  echo -e "${YELLOW}ℹ️  Uploading AAB ($package_name) to Google Play Internal Test Track...${NC}"
 
-  # Upload using the Python script
   if python3 "$UPLOAD_SCRIPT" \
-    --package_name "com.tsquared.team_sync.$FLAVOR" \
-    --aab_file "$AAB_PATH" \
+    --package_name "$package_name" \
+    --aab_file "$aab_path" \
     --service_account_json "$SERVICE_ACCOUNT_JSON" \
     --track "internal"; then
-    echo -e "${GREEN}✅ Successfully uploaded to Google Play Internal Test Track${NC}"
+    echo -e "${GREEN}✅ Successfully uploaded $app_name to Google Play Internal Test Track${NC}"
     echo "   Build will be available for internal testers shortly"
     echo "   Check status at: https://play.google.com/console"
     return 0
   else
-    echo -e "${RED}❌ Google Play upload failed${NC}"
+    echo -e "${RED}❌ Google Play upload failed for $app_name${NC}"
     echo ""
     echo "   You can upload manually:"
     echo "   1. Go to https://play.google.com/console"
-    echo "   2. Select your app"
+    echo "   2. Select $app_name ($package_name)"
     echo "   3. Go to 'Release' > 'Testing' > 'Internal testing'"
-    echo "   4. Create a new release and upload: $AAB_PATH"
+    echo "   4. Create a new release and upload: $aab_path"
     return 1
   fi
 }
@@ -181,25 +270,20 @@ from googleapiclient.http import MediaFileUpload
 def upload_to_play_store(package_name, aab_file, service_account_json, track):
     """Upload AAB to Google Play Store"""
 
-    # Define the scope
     SCOPES = ['https://www.googleapis.com/auth/androidpublisher']
 
     try:
-        # Authenticate using service account
         credentials = service_account.Credentials.from_service_account_file(
             service_account_json, scopes=SCOPES)
 
-        # Build the service
         service = build('androidpublisher', 'v3', credentials=credentials)
 
-        # Create an edit
         edit_request = service.edits().insert(packageName=package_name)
         edit_response = edit_request.execute()
         edit_id = edit_response['id']
 
         print(f"Created edit with ID: {edit_id}")
 
-        # Upload the AAB
         print(f"Uploading {aab_file}...")
         media = MediaFileUpload(aab_file, mimetype='application/octet-stream')
         upload_request = service.edits().bundles().upload(
@@ -212,7 +296,6 @@ def upload_to_play_store(package_name, aab_file, service_account_json, track):
 
         print(f"Uploaded version code: {version_code}")
 
-        # Assign to track
         print(f"Assigning to {track} track...")
         track_request = service.edits().tracks().update(
             packageName=package_name,
@@ -230,7 +313,6 @@ def upload_to_play_store(package_name, aab_file, service_account_json, track):
 
         print(f"Assigned to track: {track_response['track']}")
 
-        # Commit the edit
         commit_request = service.edits().commit(
             packageName=package_name,
             editId=edit_id
@@ -271,69 +353,83 @@ PYTHON_SCRIPT
   echo -e "${GREEN}✅ Created Google Play upload script${NC}"
 }
 
-# Main deployment logic
-case $DEPLOY_TARGET in
-  ios)
-    deploy_testflight
-    EXIT_CODE=$?
-    ;;
+deploy_single_flavor() {
+  local flavor=$1
+  local app_name
+  app_name=$(get_app_display_name "$flavor")
 
-  android)
-    deploy_google_play
-    EXIT_CODE=$?
-    ;;
+  case $DEPLOY_TARGET in
+    ios)
+      deploy_testflight "$flavor"
+      return $?
+      ;;
 
-  all)
-    echo -e "${YELLOW}Deploying to both TestFlight and Google Play...${NC}"
+    android)
+      deploy_google_play "$flavor"
+      return $?
+      ;;
+
+    all)
+      echo -e "${YELLOW}Deploying $app_name ($flavor) to both TestFlight and Google Play...${NC}"
+      echo ""
+
+      local ios_ok=0
+      local android_ok=0
+
+      if deploy_testflight "$flavor"; then
+        ios_ok=1
+      fi
+
+      echo ""
+
+      if deploy_google_play "$flavor"; then
+        android_ok=1
+      fi
+
+      echo ""
+      echo "================================================"
+      echo -e "${BLUE}📊 Deployment Summary — $app_name ($flavor)${NC}"
+      echo "================================================"
+
+      if [ $ios_ok -eq 1 ]; then
+        echo -e "TestFlight (iOS):      ${GREEN}✅ SUCCESS${NC}"
+      else
+        echo -e "TestFlight (iOS):      ${RED}❌ FAILED${NC}"
+      fi
+
+      if [ $android_ok -eq 1 ]; then
+        echo -e "Google Play (Android): ${GREEN}✅ SUCCESS${NC}"
+      else
+        echo -e "Google Play (Android): ${RED}❌ FAILED${NC}"
+      fi
+
+      echo ""
+
+      if [ $ios_ok -eq 1 ] && [ $android_ok -eq 1 ]; then
+        echo -e "${GREEN}🎉 All $app_name deployments completed successfully!${NC}"
+        return 0
+      else
+        echo -e "${YELLOW}⚠️  Some $app_name deployments failed${NC}"
+        return 1
+      fi
+      ;;
+  esac
+}
+
+EXIT_CODE=0
+
+if [ "$FLAVOR" == "all" ]; then
+  for f in soccer basketball; do
     echo ""
-
-    IOS_SUCCESS=0
-    ANDROID_SUCCESS=0
-
-    if deploy_testflight; then
-      IOS_SUCCESS=1
-    fi
-
-    echo ""
-
-    if deploy_google_play; then
-      ANDROID_SUCCESS=1
-    fi
-
-    echo ""
-    echo "================================================"
-    echo -e "${BLUE}📊 Deployment Summary${NC}"
-    echo "================================================"
-
-    if [ $IOS_SUCCESS -eq 1 ]; then
-      echo -e "TestFlight (iOS):     ${GREEN}✅ SUCCESS${NC}"
-    else
-      echo -e "TestFlight (iOS):     ${RED}❌ FAILED${NC}"
-    fi
-
-    if [ $ANDROID_SUCCESS -eq 1 ]; then
-      echo -e "Google Play (Android): ${GREEN}✅ SUCCESS${NC}"
-    else
-      echo -e "Google Play (Android): ${RED}❌ FAILED${NC}"
-    fi
-
-    echo ""
-
-    if [ $IOS_SUCCESS -eq 1 ] && [ $ANDROID_SUCCESS -eq 1 ]; then
-      echo -e "${GREEN}🎉 All deployments completed successfully!${NC}"
-      EXIT_CODE=0
-    else
-      echo -e "${YELLOW}⚠️  Some deployments failed${NC}"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    if ! deploy_single_flavor "$f"; then
       EXIT_CODE=1
     fi
-    ;;
-
-  *)
-    echo -e "${RED}❌ Invalid deployment target: $DEPLOY_TARGET${NC}"
-    echo "Usage: $0 [ios|android|all]"
-    exit 1
-    ;;
-esac
+  done
+else
+  if ! deploy_single_flavor "$FLAVOR"; then
+    EXIT_CODE=1
+  fi
+fi
 
 exit $EXIT_CODE
-

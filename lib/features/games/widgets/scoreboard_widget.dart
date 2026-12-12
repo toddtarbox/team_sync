@@ -152,7 +152,7 @@ class _ScoreboardWidgetState extends State<ScoreboardWidget> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    Icons.sports_soccer,
+                    SportStrategy.current.sportIcon,
                     size: isCompact ? 32 : 48,
                     color:
                         Theme.of(context).colorScheme.primary.withOpacity(0.5),
@@ -424,7 +424,7 @@ class _ScoreboardWidgetState extends State<ScoreboardWidget> {
                                       backgroundColor:
                                           leftTeam.color1.withOpacity(0.2),
                                       fallbackIcon: Icon(
-                                        Icons.sports_soccer,
+                                        SportStrategy.current.sportIcon,
                                         color: leftTeam.color1,
                                         size: avatarSize * 0.6,
                                       ),
@@ -604,9 +604,7 @@ class _ScoreboardWidgetState extends State<ScoreboardWidget> {
                                       isWin
                                           ? loc.win
                                           : (isLoss ||
-                                                  SportStrategy
-                                                          .current.sportId ==
-                                                      'basketball')
+                                                  SportStrategy.isBasketball)
                                               ? loc.loss
                                               : loc.tie,
                                       style: TextStyle(
@@ -676,7 +674,7 @@ class _ScoreboardWidgetState extends State<ScoreboardWidget> {
                                       backgroundColor:
                                           rightTeam.color1.withOpacity(0.2),
                                       fallbackIcon: Icon(
-                                        Icons.sports_soccer,
+                                        SportStrategy.current.sportIcon,
                                         color: rightTeam.color1,
                                         size: avatarSize * 0.6,
                                       ),

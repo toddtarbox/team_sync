@@ -217,6 +217,12 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
 
   Future<List<PlayerAward>> _loadAwards() async {
     try {
+      if (widget.player.displayImageForStats == null) {
+        final latestImages = await widget.player.findLatestAvailableImages();
+        widget.player.profileImage ??= latestImages['profileImage'];
+        widget.player.actionPhoto ??= latestImages['actionPhoto'];
+        widget.player.headshot ??= latestImages['headshot'];
+      }
       return await PlayerAward.listFromPlayerId(widget.player.id);
     } catch (e) {
       debugPrint('Error loading awards: $e');
@@ -659,6 +665,7 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
           awards: awards,
           highlights: allHighlights,
           playerName: widget.player.displayName,
+          playerImageUrl: widget.player.displayImageForStats,
         ),
       ),
     );
@@ -1952,6 +1959,10 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
   }
 
   void _showPlayerAwardDetailsDialog(PlayerAward award) {
+    final displayImage = (award.imageUrl != null && award.imageUrl!.isNotEmpty)
+        ? award.imageUrl!
+        : widget.player.displayImageForStats;
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -1976,7 +1987,7 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Award Image
-              if (award.imageUrl != null && award.imageUrl!.isNotEmpty) ...[
+              if (displayImage != null && displayImage.isNotEmpty) ...[
                 Center(
                   child: Container(
                     constraints: const BoxConstraints(
@@ -1990,7 +2001,7 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(10),
                       child: Image.network(
-                        award.imageUrl!,
+                        displayImage,
                         fit: BoxFit.contain,
                         errorBuilder: (context, error, stackTrace) {
                           return Container(

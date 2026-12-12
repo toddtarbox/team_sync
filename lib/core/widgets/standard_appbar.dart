@@ -83,7 +83,8 @@ AppBar buildStandardAppBar({
     actionsIconTheme:
         team != null ? const IconThemeData(color: Colors.white) : null,
     titleTextStyle: team != null
-        ? const TextStyle(
+        ? (Theme.of(context).textTheme.titleLarge ?? const TextStyle())
+            .copyWith(
             color: Colors.white,
             fontSize: 20,
             fontWeight: FontWeight.w600,

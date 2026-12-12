@@ -13,12 +13,14 @@ class HighlightReelPlayer extends StatefulWidget {
   final List<PlayerAward> awards;
   final List<PlayerHighlight> highlights;
   final String playerName;
+  final String? playerImageUrl;
 
   const HighlightReelPlayer({
     super.key,
     required this.awards,
     required this.highlights,
     required this.playerName,
+    this.playerImageUrl,
   });
 
   @override
@@ -713,9 +715,12 @@ class _HighlightReelPlayerState extends State<HighlightReelPlayer>
         );
       }
     } else if (item is PlayerAward) {
-      if (item.imageUrl != null && item.imageUrl!.isNotEmpty) {
+      final imageUrl = (item.imageUrl != null && item.imageUrl!.isNotEmpty)
+          ? item.imageUrl
+          : widget.playerImageUrl;
+      if (imageUrl != null && imageUrl.isNotEmpty) {
         return Image.network(
-          item.imageUrl!,
+          imageUrl,
           fit: BoxFit.contain,
           errorBuilder: (context, error, stackTrace) {
             return _buildPlaceholder(Icons.emoji_events);

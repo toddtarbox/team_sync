@@ -2,6 +2,7 @@ import 'package:html/parser.dart' show parse;
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 import 'package:team_sync/features/data_import/models/import_models.dart';
+import 'package:team_sync/features/data_import/services/bound_auth_service.dart';
 
 /// Parser for Bound (gobound.com) single game stats
 /// Fetches HTML from the provided URL and extracts player game stats as Events
@@ -18,9 +19,6 @@ class BoundGameStatsImporterService {
     required int teamId,
     required int seasonId,
   }) async {
-    final rows = <ImportRow>[];
-    int rowNumber = 0;
-
     try {
       // Ensure we are hitting the /stats endpoint
       Uri uri = Uri.parse(url);
@@ -30,14 +28,9 @@ class BoundGameStatsImporterService {
 
       debugPrint('Fetching game stats from: $uri');
 
-      final response = await _client.get(
+      final response = await BoundAuthService.instance.get(
         uri,
-        headers: {
-          'User-Agent':
-              'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          'Accept':
-              'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
-        },
+        client: _client,
       );
 
       if (response.statusCode != 200) {
@@ -45,7 +38,30 @@ class BoundGameStatsImporterService {
             'Failed to load game stats. Status: ${response.statusCode}');
       }
 
-      final document = parse(response.body);
+      return parseGameStatsHtml(
+        html: response.body,
+        gameId: gameId,
+        teamId: teamId,
+        seasonId: seasonId,
+      );
+    } catch (e) {
+      debugPrint('Error parsing game stats: $e');
+      rethrow;
+    }
+  }
+
+  /// Parse game stats directly from rendered HTML content into GameEvents
+  List<ImportRow> parseGameStatsHtml({
+    required String html,
+    required int gameId,
+    required int teamId,
+    required int seasonId,
+  }) {
+    final rows = <ImportRow>[];
+    int rowNumber = 0;
+
+    try {
+      final document = parse(html);
 
       // Look for stats table. Bound often puts box scores in tables.
       // Strategy: Find table with headers like "PTS", "REB", "AST".

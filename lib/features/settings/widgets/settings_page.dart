@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +8,7 @@ import 'package:provider/provider.dart';
 import 'package:team_sync/l10n/app_localizations.dart';
 import 'package:team_sync/main_common.dart';
 import 'package:team_sync/features/teams/models/team.dart';
+import 'package:team_sync/core/services/app_update_service.dart';
 import 'package:team_sync/core/services/auth_service.dart';
 import 'package:team_sync/core/services/database_service.dart';
 import 'package:team_sync/core/services/locale_notifier.dart';
@@ -14,7 +17,9 @@ import 'package:team_sync/core/widgets/breadcrumbs.dart';
 import 'package:team_sync/core/widgets/standard_appbar.dart';
 import 'package:go_router/go_router.dart';
 import 'package:team_sync/features/admin/services/admin_service.dart';
+import 'package:team_sync/features/admin/services/demo_data_seeder_service.dart';
 import 'package:team_sync/features/data_import/widgets/data_import_page.dart';
+import 'package:team_sync/features/sports/services/sport_strategy.dart';
 import 'package:team_sync/features/social_media/widgets/twitter_settings_page.dart';
 import 'package:team_sync/features/teams/widgets/team_management_page.dart';
 
@@ -31,7 +36,26 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  /// Get the name of the authentication provider (Google or Apple)
+  @override
+  void initState() {
+    super.initState();
+    unawaited(AppUpdateService.instance.initialize());
+  }
+
+  IconData _getAuthProviderIcon(String authProvider) {
+    switch (authProvider) {
+      case 'Google':
+        return Icons.g_mobiledata;
+      case 'Apple':
+        return Icons.apple;
+      case 'Email':
+        return Icons.email_outlined;
+      default:
+        return Icons.account_circle;
+    }
+  }
+
+  /// Get the name of the authentication provider (Google, Apple, or Email)
   String _getAuthProviderName() {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return 'Unknown';
@@ -42,6 +66,8 @@ class _SettingsPageState extends State<SettingsPage> {
         return 'Google';
       } else if (provider.providerId == 'apple.com') {
         return 'Apple';
+      } else if (provider.providerId == 'password') {
+        return 'Email';
       }
     }
 
@@ -50,7 +76,7 @@ class _SettingsPageState extends State<SettingsPage> {
       return 'Apple';
     }
 
-    return 'Unknown';
+    return 'Email';
   }
 
   /// Get the display name for a locale code
@@ -211,9 +237,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         subtitle: Row(
                           children: [
                             Icon(
-                              authProvider == 'Google'
-                                  ? Icons.g_mobiledata
-                                  : Icons.apple,
+                              _getAuthProviderIcon(authProvider),
                               size: 16,
                             ),
                             const SizedBox(width: 4),
@@ -441,6 +465,47 @@ class _SettingsPageState extends State<SettingsPage> {
                   );
                 },
               ),
+              ListenableBuilder(
+                listenable: AppUpdateService.instance,
+                builder: (context, _) {
+                  final updateService = AppUpdateService.instance;
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (!kIsWeb)
+                        ListTile(
+                          key: const ValueKey('settings_check_for_updates'),
+                          leading: const Icon(Icons.system_update),
+                          title: Text(loc.checkForUpdates),
+                          subtitle: Text(
+                            _getUpdateSubtitle(loc, updateService),
+                          ),
+                          trailing: updateService.isBusy
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.refresh),
+                          enabled: !updateService.isBusy,
+                          onTap: () => _handleCheckForUpdates(context),
+                        ),
+                      ListTile(
+                        key: const ValueKey('settings_about'),
+                        leading: const Icon(Icons.info_outline),
+                        title: Text(loc.about),
+                        subtitle: Text(
+                          _formatVersionLabel(loc, updateService),
+                        ),
+                        trailing: const Icon(Icons.arrow_forward_ios),
+                        onTap: () => _showAboutDialog(context),
+                      ),
+                    ],
+                  );
+                },
+              ),
               const Divider(),
               Visibility(
                 visible: !kIsWeb,
@@ -458,6 +523,19 @@ class _SettingsPageState extends State<SettingsPage> {
                   },
                 ),
               ),
+              if ((AdminService.instance.isAdmin ||
+                      DemoDataSeederService.instance.isDemoAccount) &&
+                  !kIsWeb)
+                ListTile(
+                  key: const ValueKey('settings_seed_demo_data'),
+                  leading:
+                      const Icon(Icons.auto_awesome, color: Colors.teal),
+                  title: const Text('Seed / Reset App Store Demo Data'),
+                  subtitle: const Text(
+                      'Populate Soccer & Basketball review demo databases'),
+                  trailing: const Icon(Icons.arrow_forward_ios),
+                  onTap: () => _showSeedDemoDataDialog(context),
+                ),
               if (AdminService.instance.isAdmin && !kIsWeb)
                 ListTile(
                   leading:
@@ -584,5 +662,180 @@ class _SettingsPageState extends State<SettingsPage> {
         }
       }
     }
+  }
+
+  Future<void> _showSeedDemoDataDialog(BuildContext context) async {
+    final currentSport = SportStrategy.current.sportId;
+    final action = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('App Store Review Demo Data'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Seed or reset realistic demo data (teams, 2 seasons, full roster, awards, completed games with box scores, and a live in-progress game).',
+            ),
+            const SizedBox(height: 16),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Theme.of(dialogContext)
+                    .colorScheme
+                    .surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const SelectableText(
+                'App Store Review Login:\n'
+                'Email: ${DemoDataSeederService.defaultReviewEmail}\n'
+                'Password: ${DemoDataSeederService.defaultReviewPassword}',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          OutlinedButton(
+            onPressed: () => Navigator.pop(dialogContext, 'current'),
+            child: Text(
+                'Seed ${currentSport == 'basketball' ? 'Basketball' : 'Soccer'} Only'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, 'both'),
+            child: const Text('Seed Both Sports'),
+          ),
+        ],
+      ),
+    );
+
+    if (action == null || !context.mounted) return;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
+    );
+
+    try {
+      final dbName = action == 'both'
+          ? await DemoDataSeederService.instance.seedBothSportsDemoDatabases()
+          : await DemoDataSeederService.instance
+              .seedDemoDatabaseForSport(currentSport);
+      if (context.mounted) {
+        Navigator.pop(context); // Dismiss loading spinner
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Demo database "$dbName" seeded and opened!'),
+            backgroundColor: Colors.green,
+          ),
+        );
+        NavigationHelper.replaceRoute(context, '/');
+      }
+    } catch (e) {
+      if (context.mounted) {
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error seeding demo data: $e'),
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+      }
+    }
+  }
+
+  String _formatVersionLabel(
+    AppLocalizations loc,
+    AppUpdateService updateService,
+  ) {
+    final base =
+        '${loc.version} ${updateService.installedVersion} (${loc.buildNumber} ${updateService.installedBuildNumber})';
+    final patchNumber = updateService.currentPatchNumber;
+    if (patchNumber != null) {
+      return '$base • ${loc.patchNumber(patchNumber)}';
+    }
+    return base;
+  }
+
+  String _getUpdateSubtitle(
+    AppLocalizations loc,
+    AppUpdateService updateService,
+  ) {
+    if (updateService.isDownloadingUpdate) {
+      return loc.downloadingUpdate;
+    }
+    if (updateService.isCheckingForUpdates) {
+      return loc.checkingForUpdates;
+    }
+    if (updateService.isUpdateReady) {
+      return loc.updateReadyRestartShort;
+    }
+    return loc.checkForUpdatesSubtitle;
+  }
+
+  Future<void> _handleCheckForUpdates(BuildContext context) async {
+    final loc = AppLocalizations.of(context)!;
+    final messenger = ScaffoldMessenger.of(context);
+    final result = await AppUpdateService.instance.checkForUpdateAndDownload(
+      isManual: true,
+    );
+
+    if (!context.mounted) return;
+
+    final String message;
+    Color? backgroundColor;
+    switch (result) {
+      case AppUpdateCheckResult.updateDownloaded:
+      case AppUpdateCheckResult.restartRequired:
+        message = loc.updateReadyBannerMessage;
+        backgroundColor = Theme.of(context).colorScheme.primary;
+      case AppUpdateCheckResult.upToDate:
+        message = loc.appIsUpToDate;
+      case AppUpdateCheckResult.unavailable:
+        message = loc.updateCheckUnavailable;
+      case AppUpdateCheckResult.failed:
+        message = loc.updateCheckFailed;
+        backgroundColor = Theme.of(context).colorScheme.error;
+    }
+
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: backgroundColor,
+        ),
+      );
+  }
+
+  void _showAboutDialog(BuildContext context) {
+    final loc = AppLocalizations.of(context)!;
+    String appName = 'TeamSync';
+    Widget? appIcon;
+    try {
+      final strategy = SportStrategy.current;
+      appName = strategy.appTitle;
+      appIcon = Image.asset(
+        strategy.appIconAsset,
+        width: 48,
+        height: 48,
+        errorBuilder: (_, __, ___) => const Icon(Icons.sports, size: 48),
+      );
+    } catch (_) {
+      // Fallback when SportStrategy is not initialized (e.g. isolated tests).
+    }
+
+    showAboutDialog(
+      context: context,
+      applicationName: appName,
+      applicationVersion: _formatVersionLabel(loc, AppUpdateService.instance),
+      applicationIcon: appIcon,
+    );
   }
 }

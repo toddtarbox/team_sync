@@ -1,6 +1,6 @@
 #!/bin/bash
-# Deploy Flutter web to Firebase Hosting
-# Usage: ./scripts/deploy-web.sh [soccer|basketball|all] [firebase-options]
+# Deploy Flutter web or landing pages to Firebase Hosting
+# Usage: ./scripts/deploy-web.sh [soccer|basketball|all|landing-soccer|landing-basketball|landing] [firebase-options]
 
 set -euo pipefail
 
@@ -26,7 +26,7 @@ FIREBASE_ARGS=""
 # Process arguments
 while [[ $# -gt 0 ]]; do
   case $1 in
-    soccer|basketball|all)
+    soccer|basketball|all|landing-soccer|landing-basketball|landing)
       TARGET_SPORT="$1"
       shift
       ;;
@@ -74,6 +74,26 @@ deploy_sport() {
   echo -e "${GREEN}✅ $app_name deployment complete!${NC}"
 }
 
+# Function to deploy a static marketing landing page
+deploy_landing() {
+  local target=$1
+  local label=$2
+
+  echo -e "${BLUE}🌐 Deploying $label landing page (target: $target)...${NC}"
+  cd "$PROJECT_ROOT"
+  firebase use team-sync-soccer
+
+  if [ -z "$FIREBASE_ARGS" ]; then
+    firebase deploy --only hosting:$target
+  else
+    FIREBASE_ARGS=${FIREBASE_ARGS# }
+    firebase deploy --only hosting:$target $FIREBASE_ARGS
+  fi
+
+  echo ""
+  echo -e "${GREEN}✅ $label landing page deployment complete!${NC}"
+}
+
 # Execute based on target
 case $TARGET_SPORT in
   soccer)
@@ -88,9 +108,20 @@ case $TARGET_SPORT in
     echo "------------------------------------------------"
     deploy_sport "basketball" "$@"
     ;;
+  landing-soccer)
+    deploy_landing "landing" "TeamSync Soccer"
+    ;;
+  landing-basketball)
+    deploy_landing "landing-basketball" "TeamSync Basketball"
+    ;;
+  landing)
+    deploy_landing "landing" "TeamSync Soccer"
+    echo "------------------------------------------------"
+    deploy_landing "landing-basketball" "TeamSync Basketball"
+    ;;
   *)
     echo -e "${RED}❌ Unknown target: $TARGET_SPORT${NC}"
-    echo "Usage: $0 [soccer|basketball|all] [firebase-options]"
+    echo "Usage: $0 [soccer|basketball|all|landing-soccer|landing-basketball|landing] [firebase-options]"
     exit 1
     ;;
 esac

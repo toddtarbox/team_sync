@@ -1,4 +1,6 @@
+import 'package:eventify/eventify.dart' as eventify;
 import 'package:flutter/material.dart';
+import 'package:team_sync/core/services/event_service.dart';
 import 'package:team_sync/features/games/models/game.dart';
 import 'package:team_sync/features/game_events/models/game_event.dart';
 import 'package:team_sync/features/seasons/models/season.dart';
@@ -23,11 +25,26 @@ class BoxScoreWidget extends StatefulWidget {
 
 class _BoxScoreWidgetState extends State<BoxScoreWidget> {
   late Future<List<GameEvent>> _eventsFuture;
+  eventify.Listener? _eventListener;
 
   @override
   void initState() {
     super.initState();
     _eventsFuture = widget.game.loadGameEvents();
+    _eventListener =
+        EventService().eventEmitter.on('eventCreated', null, (event, _) {
+      if (mounted) {
+        setState(() {
+          _eventsFuture = widget.game.loadGameEvents();
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _eventListener?.cancel();
+    super.dispose();
   }
 
   @override
@@ -79,32 +96,55 @@ class _BoxScoreWidgetState extends State<BoxScoreWidget> {
     // handled explicitly — they are NOT contiguous with active play statuses.
     final statusIdx = game.gameStatus.index;
 
-    // 1st Half: shown whenever the game has started
-    if (statusIdx >= 1) {
-      periodIndices.add(1);
-    }
+    if (SportStrategy.isBasketball) {
+      // 1st Quarter: shown whenever the game has started
+      if (statusIdx >= 1) {
+        periodIndices.add(1);
+      }
+      // 2nd Quarter: shown once the game reaches 2nd Quarter (status 3+)
+      if (statusIdx >= 3) {
+        periodIndices.add(3);
+      }
+      // 3rd Quarter: shown once the game reaches 3rd Quarter (status 5+)
+      if (statusIdx >= 5) {
+        periodIndices.add(5);
+      }
+      // 4th Quarter: shown once the game reaches 4th Quarter (status 7+)
+      if (statusIdx >= 7) {
+        periodIndices.add(7);
+      }
+      // Overtime: shown when active OT (8) or Final - OT (10, 11)
+      if (statusIdx == 8 || statusIdx >= 10) {
+        periodIndices.add(8);
+      }
+    } else {
+      // 1st Half: shown whenever the game has started
+      if (statusIdx >= 1) {
+        periodIndices.add(1);
+      }
 
-    // 2nd Half: shown once the game is past halftime (status 3+)
-    if (statusIdx >= 3) {
-      periodIndices.add(3);
-    }
+      // 2nd Half: shown once the game is past halftime (status 3+)
+      if (statusIdx >= 3) {
+        periodIndices.add(3);
+      }
 
-    // OT periods: only when the game actually went to overtime.
-    // Active OT: 5=1st OT Half, 6=OT Halftime, 7=2nd OT Half, 8=Shootout
-    // Final OT:  10=gameFinalOT, 11=gameFinalPKs
-    const otStatuses = {5, 6, 7, 8, 10, 11};
-    if (otStatuses.contains(statusIdx)) {
-      periodIndices.add(5);
-    }
+      // OT periods: only when the game actually went to overtime.
+      // Active OT: 5=1st OT Half, 6=OT Halftime, 7=2nd OT Half, 8=Shootout
+      // Final OT:  10=gameFinalOT, 11=gameFinalPKs
+      const otStatuses = {5, 6, 7, 8, 10, 11};
+      if (otStatuses.contains(statusIdx)) {
+        periodIndices.add(5);
+      }
 
-    // 2nd OT: only when actively in 2nd OT (rely on scoring events for finals)
-    if (statusIdx == 7 || statusIdx == 8) {
-      periodIndices.add(7);
-    }
+      // 2nd OT: only when actively in 2nd OT (rely on scoring events for finals)
+      if (statusIdx == 7 || statusIdx == 8) {
+        periodIndices.add(7);
+      }
 
-    // Shootout: status 8 (active) or 11 (gameFinalPKs)
-    if (statusIdx == 8 || statusIdx == 11) {
-      periodIndices.add(8);
+      // Shootout: status 8 (active) or 11 (gameFinalPKs)
+      if (statusIdx == 8 || statusIdx == 11) {
+        periodIndices.add(8);
+      }
     }
 
     // Add any extra periods found in scoring events (handles edge cases /
@@ -265,6 +305,28 @@ class _BoxScoreWidgetState extends State<BoxScoreWidget> {
   ///   8 = Shootout       → Shootout (8)
   ///   9-11 = Final *     → skip (return 0)
   int _normalizePeriod(int eventPeriod) {
+    if (SportStrategy.isBasketball) {
+      switch (eventPeriod) {
+        case 0:
+          return 0; // Not started — skip
+        case 1:
+        case 2:
+          return 1; // 1st Quarter / End of 1st
+        case 3:
+        case 4:
+          return 3; // 2nd Quarter / Halftime
+        case 5:
+        case 6:
+          return 5; // 3rd Quarter / End of 3rd
+        case 7:
+          return 7; // 4th Quarter
+        case 8:
+          return 8; // Overtime
+        default:
+          return 0; // Final states (9,10,11) and unknown — skip
+      }
+    }
+
     switch (eventPeriod) {
       case 0:
         return 0; // Not started — skip

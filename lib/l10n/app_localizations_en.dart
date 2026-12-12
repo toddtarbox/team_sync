@@ -1,6 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-import 'package:team_sync/l10n/app_localizations.dart';
+import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
 
@@ -1625,4 +1625,56 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importStatsButton => 'Import';
+
+  @override
+  String get about => 'About';
+
+  @override
+  String get version => 'Version';
+
+  @override
+  String get buildNumber => 'Build';
+
+  @override
+  String patchNumber(int number) {
+    return 'Patch $number';
+  }
+
+  @override
+  String get updateReadyBannerMessage =>
+      'An update is ready! Close and reopen the app to apply it.';
+
+  @override
+  String appUpdatedToVersion(String version) {
+    return 'App updated to v$version!';
+  }
+
+  @override
+  String get dismiss => 'Dismiss';
+
+  @override
+  String get checkForUpdates => 'Check for Updates';
+
+  @override
+  String get checkForUpdatesSubtitle => 'Check for available app updates';
+
+  @override
+  String get checkingForUpdates => 'Checking for updates...';
+
+  @override
+  String get downloadingUpdate => 'Downloading update...';
+
+  @override
+  String get updateReadyRestartShort => 'Update ready — restart app to apply';
+
+  @override
+  String get appIsUpToDate => 'You\'re already on the latest version.';
+
+  @override
+  String get updateCheckUnavailable =>
+      'Update checks are only available in release builds.';
+
+  @override
+  String get updateCheckFailed =>
+      'Could not check for updates. Please try again later.';
 }

@@ -38,6 +38,14 @@ set -a
 source "$ENV_FILE"
 set +a
 
+if [ "$SPORT" == "basketball" ]; then
+  WEB_APP_ID="${WEB_APP_ID_BASKETBALL:-${WEB_APP_ID:-}}"
+  WEB_MEASUREMENT_ID="${WEB_MEASUREMENT_ID_BASKETBALL:-${WEB_MEASUREMENT_ID:-}}"
+else
+  WEB_APP_ID="${WEB_APP_ID_SOCCER:-${WEB_APP_ID:-}}"
+  WEB_MEASUREMENT_ID="${WEB_MEASUREMENT_ID_SOCCER:-${WEB_MEASUREMENT_ID:-}}"
+fi
+
 # Verify required variables for web are set
 REQUIRED_VARS=(
   "WEB_API_KEY"

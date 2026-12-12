@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:team_sync/features/data_import/models/import_models.dart';
 import 'package:team_sync/core/services/database_service.dart';
 import 'package:team_sync/core/utils/date_parser.dart';
+import 'package:team_sync/features/sports/services/sport_strategy.dart';
 
 class ImportValidatorService {
   /// Validate a single import row
@@ -387,11 +388,12 @@ class ImportValidatorService {
     }
 
     if (data['eventType'] == null || data['eventType'].toString().isEmpty) {
-      errors.add(const ValidationError(
+      errors.add(ValidationError(
         field: 'eventType',
         message: 'Event type is required',
-        suggestedFix:
-            'Valid types: Shot, Assist, Save, PenaltyKick, Corner, Foul, Card, Offsides, Period',
+        suggestedFix: SportStrategy.isBasketball
+            ? 'Valid types: Point, Miss, Rebound, Assist, Steal, Block, Turnover, Foul, Period'
+            : 'Valid types: Shot, Assist, Save, PenaltyKick, Corner, Foul, Card, Offsides, Period',
       ));
     } else {
       final validTypes = [

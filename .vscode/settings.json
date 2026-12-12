@@ -17,5 +17,6 @@
              "source.fixAll.dart": "explicit"
         }
     },
-    "java.configuration.updateBuildConfiguration": "automatic"
+    "java.configuration.updateBuildConfiguration": "automatic",
+    "dart.runPubGetOnPubspecChanges": "never"
 }

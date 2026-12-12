@@ -308,7 +308,9 @@ class _MatchResultDialogState extends State<_MatchResultDialog> {
 
       final result = teamScore > opponentScore
           ? 'W'
-          : (teamScore < opponentScore ? 'L' : 'T');
+          : (teamScore < opponentScore || SportStrategy.isBasketball
+              ? 'L'
+              : 'T');
 
       // Generate web link to game
       final databaseId = DatabaseService.instance.publicShareId ?? '';
@@ -656,6 +658,7 @@ class _MatchResultCardWidgetState extends State<_MatchResultCardWidget> {
                     _getCategoryLabel(category),
                     teamVal,
                     oppVal,
+                    isPercentage: category.endsWith('_percentage'),
                   );
                 }),
               ],
@@ -722,9 +725,11 @@ class _MatchResultCardWidgetState extends State<_MatchResultCardWidget> {
     );
   }
 
-  Widget _buildStatRow(String label, int teamValue, int opponentValue) {
+  Widget _buildStatRow(String label, int teamValue, int opponentValue,
+      {bool isPercentage = false}) {
     final total = teamValue + opponentValue;
     final teamPercentage = total > 0 ? teamValue / total : 0.5;
+    final suffix = isPercentage ? '%' : '';
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -734,7 +739,7 @@ class _MatchResultCardWidgetState extends State<_MatchResultCardWidget> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                teamValue.toString(),
+                '${teamValue.toString()}$suffix',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
@@ -750,7 +755,7 @@ class _MatchResultCardWidgetState extends State<_MatchResultCardWidget> {
                 ),
               ),
               Text(
-                opponentValue.toString(),
+                '${opponentValue.toString()}$suffix',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
@@ -848,10 +853,12 @@ class _MatchResultCardWidgetState extends State<_MatchResultCardWidget> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
-                  SportStrategy.current.sportId == 'soccer' &&
-                          (category == 'goals' || category == 'assists')
-                      ? '×${entry.value}'
-                      : entry.value.toString(),
+                  category.endsWith('_percentage')
+                      ? '${entry.value}%'
+                      : SportStrategy.current.sportId == 'soccer' &&
+                              (category == 'goals' || category == 'assists')
+                          ? '×${entry.value}'
+                          : entry.value.toString(),
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
@@ -871,8 +878,24 @@ class _MatchResultCardWidgetState extends State<_MatchResultCardWidget> {
         return 'Goals';
       case 'points':
         return 'Points';
+      case '3_pointers':
+        return '3-Pointers';
+      case '3_point_percentage':
+        return '3PT %';
+      case '2_pointers':
+        return '2-Pointers';
+      case '2_point_percentage':
+        return '2PT %';
+      case 'free_throws':
+        return 'Free Throws';
+      case 'free_throw_percentage':
+        return 'FT %';
       case 'rebounds':
         return 'Rebounds';
+      case 'off_rebounds':
+        return 'Off. Rebounds';
+      case 'def_rebounds':
+        return 'Def. Rebounds';
       case 'assists':
         return 'Assists';
       case 'steals':
@@ -891,6 +914,8 @@ class _MatchResultCardWidgetState extends State<_MatchResultCardWidget> {
         return 'Saves';
       case 'corners':
         return 'Corners';
+      case 'offsides':
+        return 'Offsides';
       case 'yellows':
         return 'Yellow Cards';
       case 'reds':

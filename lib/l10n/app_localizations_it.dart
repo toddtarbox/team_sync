@@ -1,6 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-import 'package:team_sync/l10n/app_localizations.dart';
+import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
 
@@ -1633,4 +1633,58 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get importStatsButton => 'Import';
+
+  @override
+  String get about => 'Informazioni';
+
+  @override
+  String get version => 'Versione';
+
+  @override
+  String get buildNumber => 'Build';
+
+  @override
+  String patchNumber(int number) {
+    return 'Patch $number';
+  }
+
+  @override
+  String get updateReadyBannerMessage =>
+      'Un aggiornamento è pronto! Chiudi e riapri l\'app per applicarlo.';
+
+  @override
+  String appUpdatedToVersion(String version) {
+    return 'App aggiornata alla v$version!';
+  }
+
+  @override
+  String get dismiss => 'Chiudi';
+
+  @override
+  String get checkForUpdates => 'Controlla aggiornamenti';
+
+  @override
+  String get checkForUpdatesSubtitle =>
+      'Verifica la disponibilità di nuovi aggiornamenti';
+
+  @override
+  String get checkingForUpdates => 'Controllo aggiornamenti...';
+
+  @override
+  String get downloadingUpdate => 'Download aggiornamento...';
+
+  @override
+  String get updateReadyRestartShort =>
+      'Aggiornamento pronto — riavvia l\'app per applicarlo';
+
+  @override
+  String get appIsUpToDate => 'Stai già utilizzando l\'ultima versione.';
+
+  @override
+  String get updateCheckUnavailable =>
+      'Il controllo aggiornamenti è disponibile solo nelle build di rilascio.';
+
+  @override
+  String get updateCheckFailed =>
+      'Impossibile controllare gli aggiornamenti. Riprova più tardi.';
 }

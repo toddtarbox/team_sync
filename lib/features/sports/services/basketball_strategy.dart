@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:team_sync/app_config.dart';
+import 'package:team_sync/features/games/models/game.dart';
 import 'package:team_sync/features/seasons/models/career_stats.dart';
 import 'package:team_sync/features/game_events/models/game_event.dart';
 import 'package:team_sync/features/seasons/models/season_stats.dart';
@@ -51,43 +52,31 @@ class BasketballStrategy implements SportStrategy {
   String formatEventDisplay(GameEvent event) {
     if (event.eventType == 'Point') {
       final points = event.eventData;
-      if (event.player != null) {
-        return '$points Pt - ${event.player!.displayName}';
-      }
-      return '$points Pt - ${event.team.shortName}';
-    } else if (event.eventType == 'Rebound') {
-      return event.player != null
-          ? 'Rebound: ${event.player!.displayName}'
-          : 'Rebound';
-    } else if (event.eventType == 'Assist') {
-      return event.player != null
-          ? 'Assist: ${event.player!.displayName}'
-          : 'Assist';
-    } else if (event.eventType == 'Steal') {
-      return event.player != null
-          ? 'Steal: ${event.player!.displayName}'
-          : 'Steal';
-    } else if (event.eventType == 'Block') {
-      return event.player != null
-          ? 'Block: ${event.player!.displayName}'
-          : 'Block';
-    } else if (event.eventType == 'Turnover') {
-      return event.player != null
-          ? 'Turnover: ${event.player!.displayName}'
-          : 'Turnover';
-    } else if (event.eventType == 'Foul') {
-      return event.player != null
-          ? 'Foul: ${event.player!.displayName}'
-          : 'Foul';
+      if (points == 3) return '3PT Made';
+      if (points == 2) return '2PT Made';
+      if (points == 1) return 'FT Made';
+      return '$points Pts';
     } else if (event.eventType == 'Miss') {
-      final shotType =
-          event.eventData == 3 ? '3PT' : (event.eventData == 2 ? 'FG' : 'FT');
-      if (event.player != null) {
-        return 'Miss $shotType - ${event.player!.displayName}';
-      }
-      return 'Miss $shotType - ${event.team.shortName}';
+      if (event.eventData == 3) return '3PT Missed';
+      if (event.eventData == 2) return '2PT Missed';
+      if (event.eventData == 1) return 'FT Missed';
+      return 'Missed Shot';
+    } else if (event.eventType == 'Rebound') {
+      if (event.eventData == 2) return 'Offensive Rebound';
+      if (event.eventData == 3) return 'Defensive Rebound';
+      return 'Rebound';
+    } else if (event.eventType == 'Assist') {
+      return 'Assist';
+    } else if (event.eventType == 'Steal') {
+      return 'Steal';
+    } else if (event.eventType == 'Block') {
+      return 'Block';
+    } else if (event.eventType == 'Turnover') {
+      return 'Turnover';
+    } else if (event.eventType == 'Foul') {
+      return 'Foul';
     } else if (event.eventType == 'Period') {
-      return (event as Period).display;
+      return GameStatus.fromString(event.eventData.toString()).display;
     }
 
     return event.eventType;
@@ -97,6 +86,32 @@ class BasketballStrategy implements SportStrategy {
   String getEventImageAsset(GameEvent event) {
     // Define basketball assets later
     return 'assets/images/pngs/empty.png';
+  }
+
+  @override
+  IconData? getEventIcon(GameEvent event) {
+    switch (event.eventType) {
+      case 'Point':
+        return Icons.sports_basketball;
+      case 'Miss':
+        return Icons.highlight_off;
+      case 'Rebound':
+        return Icons.swap_vert;
+      case 'Assist':
+        return Icons.transfer_within_a_station;
+      case 'Steal':
+        return Icons.pan_tool;
+      case 'Block':
+        return Icons.block;
+      case 'Turnover':
+        return Icons.loop;
+      case 'Foul':
+        return Icons.warning;
+      case 'Period':
+        return Icons.flag;
+      default:
+        return Icons.sports_basketball;
+    }
   }
 
   @override
@@ -151,6 +166,7 @@ class BasketballStrategy implements SportStrategy {
           } else {
             pointValue = 0;
           }
+          value = pointValue;
           // Add breakdown stats
           if (pointValue == 3) {
             _incrementStat(stats, '3_pointers', isTeam, event['playerId'], 1);

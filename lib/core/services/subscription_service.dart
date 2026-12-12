@@ -2,16 +2,29 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 import 'package:purchases_ui_flutter/purchases_ui_flutter.dart';
+import 'package:team_sync/app_config.dart';
 
 class SubscriptionService {
-  static final _apiKey = kIsWeb
-      ? ''
-      : (defaultTargetPlatform == TargetPlatform.iOS
-          ? 'appl_RIhGWUSTrVmkjXMJHOSNYJojaBg'
-          : 'goog_zNSKIOWAFyyBccMwxlziXRIRCwI');
+  static String get _apiKey {
+    if (kIsWeb) return '';
+    final isBasketball = AppConfig.current.isBasketball;
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      final envKey = isBasketball
+          ? dotenv.env['REVENUECAT_IOS_API_KEY_BASKETBALL']
+          : dotenv.env['REVENUECAT_IOS_API_KEY_SOCCER'];
+      if (envKey != null && envKey.trim().isNotEmpty) return envKey.trim();
+      return 'appl_RIhGWUSTrVmkjXMJHOSNYJojaBg';
+    } else {
+      final envKey = isBasketball
+          ? dotenv.env['REVENUECAT_ANDROID_API_KEY_BASKETBALL']
+          : dotenv.env['REVENUECAT_ANDROID_API_KEY_SOCCER'];
+      if (envKey != null && envKey.trim().isNotEmpty) return envKey.trim();
+      return 'goog_zNSKIOWAFyyBccMwxlziXRIRCwI';
+    }
+  }
 
   static final SubscriptionService instance = SubscriptionService._internal();
 

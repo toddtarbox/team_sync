@@ -44,24 +44,18 @@ class SoccerStrategy implements SportStrategy {
   String formatEventDisplay(GameEvent event) {
     // Logic from GameEvent.display
     if (event.eventType == 'Shot') {
-      final shot = event as Shot;
-      if (event.player != null) {
-        if (shot.result == ShotResult.goal) {
-          return 'Goal';
-        }
-        return 'Shot - ${shot.result.display}';
-      }
-      if (shot.result == ShotResult.goal) {
+      final result = ShotResult.fromInt(event.eventData);
+      if (result == ShotResult.goal) {
         return 'Goal';
       }
-      return 'Shot - ${shot.result.display}';
+      return 'Shot - ${result.display}';
     } else if (event.eventType == 'Assist') {
       return 'Assist';
     } else if (event.eventType == 'Save') {
       return 'Save';
     } else if (event.eventType == 'PenaltyKick') {
-      final pk = event as PenaltyKick;
-      return '${pk.result.display} (PK)';
+      final result = ShotResult.fromInt(event.eventData);
+      return '${result.display} (PK)';
     } else if (event.eventType == 'Corner') {
       return 'Corner kick';
     } else if (event.eventType == 'Foul') {
@@ -116,8 +110,11 @@ class SoccerStrategy implements SportStrategy {
 
   @override
   String getEventImageAsset(GameEvent event) {
-    if (event is Shot) {
-      switch (event.result) {
+    if (event is Shot ||
+        event.eventType == 'Shot' ||
+        event is PenaltyKick ||
+        event.eventType == 'PenaltyKick') {
+      switch (ShotResult.fromInt(event.eventData)) {
         case ShotResult.goal:
           return 'assets/images/pngs/goal.png';
         case ShotResult.onTargetSave:
@@ -131,27 +128,7 @@ class SoccerStrategy implements SportStrategy {
         case ShotResult.notInitialized:
           return 'assets/images/pngs/empty.png';
       }
-    } else if (event is PenaltyKick) {
-      switch (event.result) {
-        case ShotResult.goal:
-          return 'assets/images/pngs/goal.png';
-
-        case ShotResult.onTargetSave:
-          return 'assets/images/pngs/saved.png';
-
-        case ShotResult.offTargetPost:
-          return 'assets/images/pngs/offpost.png';
-
-        case ShotResult.offTarget:
-          return 'assets/images/pngs/offtarget.png';
-
-        case ShotResult.onTargetBlock:
-          return 'assets/images/pngs/blocked.png';
-
-        case ShotResult.notInitialized:
-          return 'assets/images/pngs/empty.png';
-      }
-    } else if (event is GameCard) {
+    } else if (event is GameCard || event.eventType == 'Card') {
       if (event.eventData == 0) {
         return 'assets/images/pngs/yellow.png';
       } else if (event.eventData == 1) {
@@ -163,6 +140,9 @@ class SoccerStrategy implements SportStrategy {
 
     return 'assets/images/pngs/empty.png';
   }
+
+  @override
+  IconData? getEventIcon(GameEvent event) => null;
 
   @override
   bool isGoalEvent(GameEvent event) {

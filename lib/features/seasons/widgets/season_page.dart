@@ -259,6 +259,29 @@ class _SeasonPageState extends State<SeasonPage> {
                       seasonId: season.id,
                     ),
                   )),
+                  if (season.logoUrl != null && season.logoUrl!.isNotEmpty)
+                    GestureDetector(
+                      onTap: () {
+                        _showPhoto(context, season.logoUrl);
+                      },
+                      onDoubleTap: !kIsWeb &&
+                              season.team.isTeamAdmin(
+                                  FirebaseAuth.instance.currentUser?.uid)
+                          ? () => _showEditSeasonNameDialog(season)
+                          : null,
+                      child: Container(
+                        height: 200,
+                        margin: const EdgeInsets.symmetric(horizontal: 16),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16),
+                          image: DecorationImage(
+                            image: NetworkImage(season.logoUrl!),
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                      ),
+                    ),
                   Expanded(
                     child: Center(
                         child: Column(
@@ -352,6 +375,11 @@ class _SeasonPageState extends State<SeasonPage> {
                                 onTap: () {
                                   _showPhoto(context, season.logoUrl);
                                 },
+                                onDoubleTap: !kIsWeb &&
+                                        season.team.isTeamAdmin(FirebaseAuth
+                                            .instance.currentUser?.uid)
+                                    ? () => _showEditSeasonNameDialog(season)
+                                    : null,
                                 child: Container(
                                   height: 200,
                                   margin: const EdgeInsets.symmetric(
@@ -1319,6 +1347,12 @@ class _SeasonPageState extends State<SeasonPage> {
         final player =
             await Player.singleFromIdSeasonId(award.playerId, seasonId);
         if (player != null) {
+          if (player.displayImageForProfile == null) {
+            final latestImages = await player.findLatestAvailableImages();
+            player.profileImage = latestImages['profileImage'];
+            player.actionPhoto = latestImages['actionPhoto'];
+            player.headshot = latestImages['headshot'];
+          }
           awardWithPlayers.add({
             'award': award,
             'player': player,
@@ -1376,13 +1410,25 @@ class _SeasonPageState extends State<SeasonPage> {
     );
   }
 
+  String? _getPlayerAwardImageUrl(PlayerAward award, Player player) {
+    if (award.imageUrl != null && award.imageUrl!.isNotEmpty) {
+      return award.imageUrl;
+    }
+    if (player.profileImage != null && player.profileImage!.isNotEmpty) {
+      return player.profileImage;
+    }
+    if (player.actionPhoto != null && player.actionPhoto!.isNotEmpty) {
+      return player.actionPhoto;
+    }
+    if (player.headshot != null && player.headshot!.isNotEmpty) {
+      return player.headshot;
+    }
+    return null;
+  }
+
   Widget _buildPlayerAwardCard(
       PlayerAward award, Player player, Season season) {
-    final awardImageUrl = (award.imageUrl != null && award.imageUrl!.isNotEmpty)
-        ? award.imageUrl
-        : (player.profileImage != null && player.profileImage!.isNotEmpty)
-            ? player.profileImage
-            : player.actionPhoto;
+    final awardImageUrl = _getPlayerAwardImageUrl(award, player);
 
     return AwardCard(
       title: award.title,
@@ -1410,11 +1456,7 @@ class _SeasonPageState extends State<SeasonPage> {
 
   Widget _buildPlayerAwardGridCard(
       PlayerAward award, Player player, Season season) {
-    final awardImageUrl = (award.imageUrl != null && award.imageUrl!.isNotEmpty)
-        ? award.imageUrl
-        : (player.profileImage != null && player.profileImage!.isNotEmpty)
-            ? player.profileImage
-            : player.actionPhoto;
+    final awardImageUrl = _getPlayerAwardImageUrl(award, player);
 
     return AwardCard(
       title: award.title,
@@ -1866,12 +1908,7 @@ class _SeasonPageState extends State<SeasonPage> {
   }
 
   void _showPlayerAwardDetailsDialog(PlayerAward award, Player player) {
-    // Use profileImage if available, otherwise fall back to actionPhoto
-    final awardImageUrl = (award.imageUrl != null && award.imageUrl!.isNotEmpty)
-        ? award.imageUrl
-        : (player.profileImage != null && player.profileImage!.isNotEmpty)
-            ? player.profileImage
-            : player.actionPhoto;
+    final awardImageUrl = _getPlayerAwardImageUrl(award, player);
 
     AwardDetailDialog.show(
       context,
@@ -2180,9 +2217,100 @@ class _SeasonPageState extends State<SeasonPage> {
     );
   }
 
+  Future<bool?> _confirmDeleteSeason(Season season) async {
+    final loc = AppLocalizations.of(context)!;
+    return showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: Text(loc.confirmDelete),
+          content: Text(loc.areYouSureYouWantToDeleteThisSeason),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(loc.cancelButton),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(dialogContext).colorScheme.error,
+              ),
+              child: Text(loc.delete),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _deleteSeason(Season season) async {
+    try {
+      if (season.logoUrl != null && season.logoUrl!.isNotEmpty) {
+        try {
+          await FirebaseStorage.instance.refFromURL(season.logoUrl!).delete();
+        } catch (_) {
+          // Ignore if image does not exist in storage
+        }
+      }
+
+      final seasonCandidates = await DatabaseService.instance
+          .query('Seasons', orderByChild: 'id', equalTo: season.id);
+      for (final c in seasonCandidates) {
+        final k = c['_key']?.toString();
+        if (k != null) {
+          await DatabaseService.instance.delete('Seasons', key: k);
+        }
+      }
+
+      final playerCandidates = await DatabaseService.instance
+          .query('Players', orderByChild: 'seasonId', equalTo: season.id);
+      for (final c in playerCandidates) {
+        final k = c['_key']?.toString();
+        if (k != null) {
+          await DatabaseService.instance.delete('Players', key: k);
+        }
+      }
+
+      final gameCandidates = await DatabaseService.instance
+          .query('Games', orderByChild: 'seasonId', equalTo: season.id);
+      for (final c in gameCandidates) {
+        final k = c['_key']?.toString();
+        if (k != null) {
+          await DatabaseService.instance.delete('Games', key: k);
+        }
+      }
+
+      final eventCandidates = await DatabaseService.instance
+          .query('Events', orderByChild: 'seasonId', equalTo: season.id);
+      for (final c in eventCandidates) {
+        final k = c['_key']?.toString();
+        if (k != null) {
+          await DatabaseService.instance.delete('Events', key: k);
+        }
+      }
+
+      if (mounted) {
+        Navigator.of(context).pop();
+      }
+    } catch (e) {
+      if (mounted) {
+        final loc = AppLocalizations.of(context)!;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${loc.errorMessage}: ${e.toString()}'),
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+      }
+    }
+  }
+
   Future<void> _showEditSeasonNameDialog(Season season) async {
     final loc = AppLocalizations.of(context)!;
     final nameController = TextEditingController(text: season.name);
+    String? logoUrl = season.logoUrl;
+    bool isUploadingImage = false;
+    bool shouldDelete = false;
 
     // Capture context before async gap
     final dialogContext = context;
@@ -2190,57 +2318,253 @@ class _SeasonPageState extends State<SeasonPage> {
     final result = await showDialog<bool>(
       context: dialogContext,
       builder: (dialogContext) {
-        return AlertDialog(
-          title: Text(loc.editSeasonName),
-          content: TextField(
-            controller: nameController,
-            decoration: InputDecoration(
-              labelText: loc.seasonName,
-            ),
-            autofocus: true,
-            textCapitalization: TextCapitalization.words,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(loc.cancelButton),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                final newName = nameController.text.trim();
-                if (newName.isEmpty) {
-                  ScaffoldMessenger.of(dialogContext).showSnackBar(
-                    SnackBar(content: Text(loc.seasonNameRequired)),
-                  );
-                  return;
-                }
-                Navigator.of(dialogContext).pop(true);
-              },
-              child: Text(loc.save),
-            ),
-          ],
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            return AlertDialog(
+              title: Text(loc.editSeasonName),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: nameController,
+                      decoration: InputDecoration(
+                        labelText: loc.seasonName,
+                      ),
+                      autofocus: true,
+                      textCapitalization: TextCapitalization.words,
+                    ),
+                    if (!kIsWeb) ...[
+                      const SizedBox(height: 16),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Season Image',
+                            style: Theme.of(dialogContext).textTheme.bodyMedium,
+                          ),
+                          const SizedBox(height: 8),
+                          if (logoUrl != null && logoUrl!.isNotEmpty) ...[
+                            Stack(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Image.network(
+                                    logoUrl!,
+                                    height: 150,
+                                    width: 240,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (context, error, stackTrace) {
+                                      return Container(
+                                        height: 150,
+                                        width: 240,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .surfaceContainerHighest,
+                                        child: Center(
+                                          child: Icon(
+                                            Icons.image_not_supported,
+                                            size: 40,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .outline,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                                Positioned(
+                                  top: 4,
+                                  right: 4,
+                                  child: IconButton(
+                                    icon: const Icon(Icons.close, size: 18),
+                                    onPressed: isUploadingImage
+                                        ? null
+                                        : () {
+                                            setDialogState(() {
+                                              logoUrl = null;
+                                            });
+                                          },
+                                    style: IconButton.styleFrom(
+                                      backgroundColor: Colors.red,
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.all(4),
+                                      minimumSize: const Size(28, 28),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                          OutlinedButton.icon(
+                            onPressed: isUploadingImage
+                                ? null
+                                : () async {
+                                    setDialogState(() {
+                                      isUploadingImage = true;
+                                    });
+                                    try {
+                                      final pickedFile = await ImagePicker()
+                                          .pickImage(
+                                              source: ImageSource.gallery);
+                                      if (pickedFile != null) {
+                                        final storageRef = FirebaseStorage
+                                            .instance
+                                            .ref()
+                                            .child(
+                                                'player_images/${DateTime.now().millisecondsSinceEpoch}.jpg');
+                                        await storageRef
+                                            .putFile(File(pickedFile.path));
+                                        final downloadUrl =
+                                            await storageRef.getDownloadURL();
+                                        setDialogState(() {
+                                          logoUrl = downloadUrl;
+                                          isUploadingImage = false;
+                                        });
+                                      } else {
+                                        setDialogState(() {
+                                          isUploadingImage = false;
+                                        });
+                                      }
+                                    } catch (e) {
+                                      setDialogState(() {
+                                        isUploadingImage = false;
+                                      });
+                                      if (dialogContext.mounted) {
+                                        ScaffoldMessenger.of(dialogContext)
+                                            .showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                                'Error uploading image: ${e.toString()}'),
+                                            backgroundColor:
+                                                Theme.of(dialogContext)
+                                                    .colorScheme
+                                                    .error,
+                                          ),
+                                        );
+                                      }
+                                    }
+                                  },
+                            icon: isUploadingImage
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2),
+                                  )
+                                : Icon(logoUrl != null && logoUrl!.isNotEmpty
+                                    ? Icons.edit
+                                    : Icons.add_photo_alternate),
+                            label: Text(
+                              isUploadingImage
+                                  ? 'Uploading...'
+                                  : (logoUrl != null && logoUrl!.isNotEmpty
+                                      ? 'Change Image'
+                                      : 'Add Image'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                if (!kIsWeb)
+                  TextButton(
+                    onPressed: isUploadingImage
+                        ? null
+                        : () async {
+                            final confirmed =
+                                await _confirmDeleteSeason(season);
+                            if (confirmed == true && dialogContext.mounted) {
+                              shouldDelete = true;
+                              Navigator.of(dialogContext).pop(false);
+                            }
+                          },
+                    style: TextButton.styleFrom(
+                      foregroundColor:
+                          Theme.of(dialogContext).colorScheme.error,
+                    ),
+                    child: Text(loc.delete),
+                  ),
+                TextButton(
+                  onPressed: isUploadingImage
+                      ? null
+                      : () => Navigator.of(dialogContext).pop(false),
+                  child: Text(loc.cancelButton),
+                ),
+                ElevatedButton(
+                  onPressed: isUploadingImage
+                      ? null
+                      : () {
+                          final newName = nameController.text.trim();
+                          if (newName.isEmpty) {
+                            ScaffoldMessenger.of(dialogContext).showSnackBar(
+                              SnackBar(content: Text(loc.seasonNameRequired)),
+                            );
+                            return;
+                          }
+                          Navigator.of(dialogContext).pop(true);
+                        },
+                  child: Text(loc.save),
+                ),
+              ],
+            );
+          },
         );
       },
     );
 
-    if (result == true) {
+    if (shouldDelete) {
+      await _deleteSeason(season);
+    } else if (result == true) {
       final newName = nameController.text.trim();
-      if (newName.isNotEmpty && newName != season.name) {
+      final nameChanged = newName != season.name;
+      final logoChanged = logoUrl != season.logoUrl;
+      if (newName.isNotEmpty && (nameChanged || logoChanged)) {
         try {
-          // Update season name in database
+          if (logoChanged &&
+              season.logoUrl != null &&
+              season.logoUrl!.isNotEmpty) {
+            try {
+              await FirebaseStorage.instance
+                  .refFromURL(season.logoUrl!)
+                  .delete();
+            } catch (_) {
+              // Ignore if old image does not exist in storage
+            }
+          }
+
+          // Update season in database
           await DatabaseService.instance.update(
             'Seasons',
-            {'name': newName},
+            {
+              'name': newName,
+              'logoUrl': logoUrl,
+            },
             key: season.id.toString(),
           );
 
-          // Reload the season to reflect the change
-          setState(() {
-            _seasonFuture = null;
-          });
+          final updatedSeason = Season(
+            id: season.id,
+            name: newName,
+            teamId: season.teamId,
+            logoUrl: logoUrl,
+            isFromImport: season.isFromImport,
+          )
+            ..team = season.team
+            ..games = season.games
+            ..players = season.players
+            ..teams = season.teams;
+          season.logoUrl = logoUrl;
+          widget.season.logoUrl = logoUrl;
 
-          // Trigger a rebuild to reload the season
-          setState(() {});
+          setState(() {
+            _seasonFuture = Future.value(updatedSeason);
+          });
 
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(

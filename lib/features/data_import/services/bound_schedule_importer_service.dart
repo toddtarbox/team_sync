@@ -2,6 +2,7 @@ import 'package:html/parser.dart' show parse;
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 import 'package:team_sync/features/data_import/models/import_models.dart';
+import 'package:team_sync/features/data_import/services/bound_auth_service.dart';
 
 /// Parser for Bound (gobound.com) schedule pages
 /// Fetches HTML from the provided URL and extracts game data
@@ -18,19 +19,11 @@ class BoundScheduleImporterService {
     required int homeTeamId,
     String? seasonYear,
   }) async {
-    final rows = <ImportRow>[];
-    int rowNumber = 0;
-
     try {
       final uri = Uri.parse(url);
-      final response = await _client.get(
+      final response = await BoundAuthService.instance.get(
         uri,
-        headers: {
-          'User-Agent':
-              'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          'Accept':
-              'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
-        },
+        client: _client,
       );
       debugPrint('Fetching schedule from: $url');
       debugPrint('Response status: ${response.statusCode}');
@@ -40,7 +33,30 @@ class BoundScheduleImporterService {
             'Failed to load schedule. Status: ${response.statusCode}');
       }
 
-      final document = parse(response.body);
+      return parseScheduleHtml(
+        html: response.body,
+        seasonId: seasonId,
+        homeTeamId: homeTeamId,
+        seasonYear: seasonYear,
+      );
+    } catch (e) {
+      debugPrint('Error parsing schedule: $e');
+      rethrow;
+    }
+  }
+
+  /// Parse schedule directly from rendered HTML content
+  List<ImportRow> parseScheduleHtml({
+    required String html,
+    required int seasonId,
+    required int homeTeamId,
+    String? seasonYear,
+  }) {
+    final rows = <ImportRow>[];
+    int rowNumber = 0;
+
+    try {
+      final document = parse(html);
 
       // Analysis of Bound Schedule Page Structure:
       // Most dependable structure is the table rows within the schedule table.
@@ -59,8 +75,8 @@ class BoundScheduleImporterService {
 
         // --- Column 0: Date ---
         final dateText = cells[0].text.trim();
-        // Minimal regex: \d{1,2}/\d{1,2}/\d{2,4}
-        final textDatePattern = RegExp(r'^(\d{1,2})/(\d{1,2})/(\d{2,4})$');
+        // Minimal regex: \d{1,2}/\d{1,2}/\d{2,4} (may have day-of-week prefix like "Tue11/24/26")
+        final textDatePattern = RegExp(r'(\d{1,2})/(\d{1,2})/(\d{2,4})');
         final dateMatch = textDatePattern.firstMatch(dateText);
 
         DateTime? gameDate;
@@ -87,7 +103,7 @@ class BoundScheduleImporterService {
 
         // --- Column 4: Caption ---
         // Check for Scrimmage before processing further
-        final captionText = cells[4].text.trim();
+        final captionText = cells.length > 4 ? cells[4].text.trim() : '';
         if (captionText.toLowerCase().contains('scrimmage')) {
           debugPrint('Skipping Scrimmage row: $dateText');
           continue;
@@ -110,10 +126,6 @@ class BoundScheduleImporterService {
           isHome = true;
           opponentName = opponentText.replaceAll('vs', '').trim();
         } else {
-          // If neither, assume Home but take the text? Or maybe it is neutral?
-          // Defaulting to isHome=true and cleaning text logic from before strings
-          // Assuming "Name" implies home (or standard convention).
-          // Previous logic had fallback checks.
           opponentName = opponentText;
         }
 
@@ -125,8 +137,27 @@ class BoundScheduleImporterService {
           uniqueOpponents.add(opponentName);
         }
 
-        // --- Column 2: Result ---
+        // --- Column 2: Result & Game Link ---
         final resultText = cells[2].text.trim();
+        String? gameLink;
+        final resultAnchor =
+            row.querySelector('a[href*="/comps/"]') ?? cells[2].querySelector('a');
+        final rawHref = resultAnchor?.attributes['href']?.trim();
+        if (rawHref != null && rawHref.isNotEmpty) {
+          final parsedHref = Uri.tryParse(rawHref);
+          if (parsedHref != null) {
+            if (parsedHref.hasScheme) {
+              gameLink =
+                  '${parsedHref.scheme}://${parsedHref.host}${parsedHref.path}';
+            } else {
+              final path = parsedHref.path.startsWith('/')
+                  ? parsedHref.path
+                  : '/${parsedHref.path}';
+              gameLink = 'https://www.gobound.com$path';
+            }
+          }
+        }
+
         int? homeScore;
         int? awayScore;
         String status = '0'; // Not Started
@@ -166,9 +197,6 @@ class BoundScheduleImporterService {
               }
             }
           }
-        } else {
-          // Likely a time, e.g. "7:00 PM"
-          // status remains '0'
         }
 
         rowNumber++;
@@ -184,6 +212,7 @@ class BoundScheduleImporterService {
             'date': gameDate.toIso8601String(),
             'gameStatus': status,
             'isHome': isHome,
+            if (gameLink != null && gameLink.isNotEmpty) 'gameLinks': gameLink,
           },
           entityType: 'Game',
         ));

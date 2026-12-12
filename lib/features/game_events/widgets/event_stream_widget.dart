@@ -119,7 +119,7 @@ class _EventStreamWidgetState extends State<EventStreamWidget> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
-              Icons.sports_soccer,
+              SportStrategy.current.sportIcon,
               size: 64,
               color: Theme.of(context).colorScheme.primary.withOpacity(0.3),
             ),
@@ -276,10 +276,10 @@ class _EventStreamWidgetState extends State<EventStreamWidget> {
     final allEvents = _currentGame!.allGameEvents;
 
     // Check for imported events
-    // If we have imported events (minute <= 0 or isFromImport), replace the stream list
+    // If we have imported events (minute == 0 or isFromImport), replace the stream list
     // with a link to the stats page
     final hasImportedEvents = allEvents.any((e) =>
-        e.isFromImport || (e.eventType != 'Period' && e.eventMinute <= 0));
+        e.isFromImport || (e.eventType != 'Period' && e.eventMinute == 0));
 
     if (hasImportedEvents) {
       return Center(
@@ -383,7 +383,7 @@ class _EventStreamWidgetState extends State<EventStreamWidget> {
 
     for (var event in filteredEvents) {
       if (event.eventType != 'Period' &&
-          (event.isFromImport || event.eventMinute <= 0)) {
+          (event.isFromImport || event.eventMinute == 0)) {
         final key = '${event.player?.id ?? "team"}_${event.eventType}';
 
         final existing = aggregatedEvents[key];
@@ -490,9 +490,12 @@ class _EventStreamWidgetState extends State<EventStreamWidget> {
     }
 
     // Determine value to show in badge
-    // For Points: show totalValue (e.g. 20)
+    // For Points: show totalValue (e.g. 20) when aggregated, or eventData when live
     // For others: show count (e.g. 3)
-    final badgeCount = event.eventType == 'Point' ? totalValue : count;
+    final badgeCount = event.eventType == 'Point'
+        ? (isAggregate ? totalValue : event.eventData)
+        : count;
+    final timeLabel = _formatTimeBadge(event);
 
     // Regular event styling
     return Container(
@@ -539,37 +542,39 @@ class _EventStreamWidgetState extends State<EventStreamWidget> {
                       ),
                     ),
                   )
-                : isGoalOrAssist
-                    ? Container(
-                        decoration: BoxDecoration(
-                          color:
-                              _getEventColor(event.eventType).withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Center(
-                          child: Text(
-                            "${event.eventMinute}'",
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: _getEventColor(event.eventType),
+                : timeLabel.isEmpty
+                    ? const SizedBox.shrink()
+                    : isGoalOrAssist
+                        ? Container(
+                            decoration: BoxDecoration(
+                              color: _getEventColor(event.eventType)
+                                  .withOpacity(0.1),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Center(
+                              child: Text(
+                                timeLabel,
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: _getEventColor(event.eventType),
+                                ),
+                              ),
+                            ),
+                          )
+                        : Center(
+                            child: Text(
+                              timeLabel,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.normal,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurface
+                                    .withOpacity(0.5),
+                              ),
                             ),
                           ),
-                        ),
-                      )
-                    : Center(
-                        child: Text(
-                          "${event.eventMinute}'",
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.normal,
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurface
-                                .withOpacity(0.5),
-                          ),
-                        ),
-                      ),
           ),
           const SizedBox(width: 12),
           // Event details
@@ -605,7 +610,11 @@ class _EventStreamWidgetState extends State<EventStreamWidget> {
                     TextSpan(
                       children: [
                         TextSpan(
-                          text: _getEventTitle(event, count: badgeCount),
+                          text: _getEventTitle(
+                            event,
+                            count: badgeCount,
+                            isAggregate: isAggregate,
+                          ),
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
@@ -669,12 +678,56 @@ class _EventStreamWidgetState extends State<EventStreamWidget> {
     );
   }
 
+  String _formatTimeBadge(GameEvent event) {
+    if (event.eventMinute > 0) {
+      return "${event.eventMinute}'";
+    }
+    if (SportStrategy.isBasketball) {
+      switch (event.eventPeriod) {
+        case 1:
+        case 2:
+          return 'Q1';
+        case 3:
+        case 4:
+          return 'Q2';
+        case 5:
+        case 6:
+          return 'Q3';
+        case 7:
+          return 'Q4';
+        case 8:
+        case 10:
+          return 'OT';
+        default:
+          return '';
+      }
+    }
+    if (event.eventMinute < 0) {
+      switch (event.eventPeriod) {
+        case 1:
+        case 2:
+          return '1H';
+        case 3:
+        case 4:
+          return '2H';
+        case 5:
+        case 6:
+          return 'OT1';
+        case 7:
+          return 'OT2';
+        case 8:
+        case 11:
+          return 'PK';
+        default:
+          return '';
+      }
+    }
+    return '';
+  }
+
   bool _isGoalOrAssist(GameEvent event) {
     if (event.eventType == 'Assist') return true;
-    if (event.eventType == 'Shot' || event.eventType == 'PenaltyKick') {
-      return event.eventData == ShotResult.goal.index;
-    }
-    return false;
+    return event.isGoalEvent;
   }
 
   IconData _getEventIcon(String eventType) {
@@ -696,8 +749,10 @@ class _EventStreamWidgetState extends State<EventStreamWidget> {
       // Basketball / Generic
       case 'Point':
         return Icons.sports_basketball;
+      case 'Miss':
+        return Icons.highlight_off;
       case 'Rebound':
-        return Icons.arrow_upward;
+        return Icons.swap_vert;
       case 'Steal':
         return Icons.pan_tool;
       case 'Block':
@@ -728,6 +783,8 @@ class _EventStreamWidgetState extends State<EventStreamWidget> {
       // Basketball / Generic
       case 'Point':
         return Colors.green[700]!;
+      case 'Miss':
+        return Colors.orange;
       case 'Rebound':
         return Colors.blue[700]!;
       case 'Steal':
@@ -741,7 +798,8 @@ class _EventStreamWidgetState extends State<EventStreamWidget> {
     }
   }
 
-  String _getEventTitle(GameEvent event, {int count = 1}) {
+  String _getEventTitle(GameEvent event,
+      {int count = 1, bool isAggregate = false}) {
     switch (event.eventType) {
       case 'Shot':
         if (event.eventData == ShotResult.goal.index) {
@@ -778,15 +836,26 @@ class _EventStreamWidgetState extends State<EventStreamWidget> {
           return '🟥 Red Card';
         }
       case 'Point':
-        return '$count Points';
+        if (isAggregate) {
+          return count == 1 ? '1 Point' : '$count Points';
+        }
+        return '🏀 ${event.display}';
+      case 'Miss':
+        if (isAggregate) {
+          return count > 1 ? '$count Missed Shots' : 'Missed Shot';
+        }
+        return event.display;
       case 'Rebound':
-        return '$count Rebounds';
+        if (isAggregate) {
+          return count > 1 ? '$count Rebounds' : 'Rebound';
+        }
+        return event.display;
       case 'Steal':
-        return '$count Steals';
+        return count > 1 ? '$count Steals' : 'Steal';
       case 'Block':
-        return '$count Blocks';
+        return count > 1 ? '$count Blocks' : 'Block';
       case 'Turnover':
-        return '$count Turnovers';
+        return count > 1 ? '$count Turnovers' : 'Turnover';
       default:
         return count > 1 ? '$count ${event.eventType}s' : event.eventType;
     }
@@ -960,7 +1029,7 @@ class _EventStreamWidgetState extends State<EventStreamWidget> {
           ),
           const Divider(height: 1, thickness: 1),
           // Stats rows
-          if (SportStrategy.current.sportId == 'basketball') ...[
+          if (SportStrategy.isBasketball) ...[
             Theme(
               data:
                   Theme.of(context).copyWith(dividerColor: Colors.transparent),

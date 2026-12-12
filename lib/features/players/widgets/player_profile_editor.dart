@@ -769,13 +769,22 @@ class _PlayerProfileEditorState extends State<PlayerProfileEditor> {
 
   Widget _buildAwardCard(PlayerAward award) {
     final loc = AppLocalizations.of(context)!;
+    final displayImage = (award.imageUrl != null && award.imageUrl!.isNotEmpty)
+        ? award.imageUrl
+        : (_profileImageUrl != null && _profileImageUrl!.isNotEmpty)
+            ? _profileImageUrl
+            : (_actionPhotoUrl != null && _actionPhotoUrl!.isNotEmpty)
+                ? _actionPhotoUrl
+                : (_headshotUrl != null && _headshotUrl!.isNotEmpty)
+                    ? _headshotUrl
+                    : widget.player.displayImageForStats;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
-        leading: award.imageUrl != null
+        leading: displayImage != null && displayImage.isNotEmpty
             ? CircleAvatar(
-                backgroundImage: NetworkImage(award.imageUrl!),
+                backgroundImage: NetworkImage(displayImage),
               )
             : const Icon(Icons.emoji_events),
         title: Text(award.title),

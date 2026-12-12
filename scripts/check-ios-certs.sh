@@ -1,5 +1,7 @@
 #!/bin/bash
-# Check iOS code signing certificates
+# Check iOS code signing certificates for TeamSync (Soccer & Basketball)
+
+FLAVOR=${1:-"all"}
 
 echo "🔍 Checking iOS Code Signing Certificates..."
 echo ""
@@ -7,8 +9,15 @@ echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo "📱 Your App Configuration:"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-echo "Bundle ID: com.tsquared.teamsync.soccer"
-echo "Team ID:   YW585V7K76"
+if [ "$FLAVOR" == "basketball" ]; then
+  echo "Bundle ID (Basketball): com.tsquared.teamsync.basketball"
+elif [ "$FLAVOR" == "soccer" ]; then
+  echo "Bundle ID (Soccer):     com.tsquared.teamsync.soccer"
+else
+  echo "Bundle ID (Soccer):     com.tsquared.teamsync.soccer"
+  echo "Bundle ID (Basketball): com.tsquared.teamsync.basketball"
+fi
+echo "Team ID:                YW585V7K76"
 echo ""
 
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
@@ -31,7 +40,7 @@ echo "• With private key (must show in 'Installed Signing Identities' above)"
 echo ""
 
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-echo "🔧 Current Issue:"
+echo "🔧 Current Status:"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 FOUND_CORRECT=false
 security find-identity -v -p codesigning 2>/dev/null | grep -q "YW585V7K76" && FOUND_CORRECT=true
@@ -52,4 +61,3 @@ else
   echo "   Or see: IOS_CERTIFICATE_FIX.md for detailed instructions"
 fi
 echo ""
-

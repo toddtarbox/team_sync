@@ -18,6 +18,9 @@ abstract class SportStrategy {
     _instance = strategy;
   }
 
+  /// Safe check for basketball mode that does not throw if uninitialized (e.g. in unit tests).
+  static bool get isBasketball => _instance?.sportId == 'basketball';
+
   String get appTitle;
   Color get primaryColor;
   String get appIconAsset;
@@ -29,6 +32,7 @@ abstract class SportStrategy {
   // Event formatting
   String formatEventDisplay(GameEvent event);
   String getEventImageAsset(GameEvent event);
+  IconData? getEventIcon(GameEvent event);
   bool isGoalEvent(GameEvent event);
   int getEventValue(GameEvent event);
   String get scoreCategory;

@@ -20,12 +20,14 @@ import 'package:showcaseview/showcaseview.dart';
 import 'package:team_sync/l10n/app_localizations.dart';
 import 'package:team_sync/features/games/models/game.dart';
 import 'package:team_sync/features/game_events/models/game_event.dart';
+import 'package:team_sync/features/players/models/player.dart';
 
 import 'package:team_sync/features/seasons/models/season.dart';
 import 'package:team_sync/features/teams/models/team.dart';
 import 'package:team_sync/features/teams/models/team_accomplishment.dart';
 import 'package:team_sync/core/services/auth_service.dart';
 import 'package:team_sync/core/services/database_service.dart';
+import 'package:team_sync/features/admin/services/demo_data_seeder_service.dart';
 import 'package:team_sync/features/database_sharing/services/database_sharing_service.dart';
 import 'package:team_sync/core/services/subscription_service.dart';
 import 'package:team_sync/features/social_media/services/twitter_service.dart';
@@ -1680,7 +1682,7 @@ class _TeamHomePageState extends State<TeamHomePage>
                     final season = _seasons[index];
                     final databaseId = DatabaseService.instance.publicShareId!;
 
-                    return GestureDetector(
+                    final seasonCard = GestureDetector(
                       onTap: () {
                         NavigationHelper.navigateTo(
                             context, '/team/$databaseId/season/${season.id}',
@@ -1788,6 +1790,15 @@ class _TeamHomePageState extends State<TeamHomePage>
                                         _showSeasonPhoto(
                                             context, season.logoUrl);
                                       },
+                                      onDoubleTap: !kIsWeb &&
+                                              _team?.isTeamAdmin(FirebaseAuth
+                                                      .instance
+                                                      .currentUser
+                                                      ?.uid) ==
+                                                  true
+                                          ? () =>
+                                              _showEditSeasonNameDialog(season)
+                                          : null,
                                       child: SizedBox(
                                         height: 180,
                                         child: Stack(
@@ -1858,6 +1869,45 @@ class _TeamHomePageState extends State<TeamHomePage>
                         },
                       ),
                     );
+
+                    if (kIsWeb ||
+                        _team?.isTeamAdmin(
+                                FirebaseAuth.instance.currentUser?.uid) !=
+                            true) {
+                      return seasonCard;
+                    }
+
+                    return Dismissible(
+                      key: Key(season.id.toString()),
+                      direction: DismissDirection.startToEnd,
+                      dismissThresholds: const {
+                        DismissDirection.startToEnd: 0.5,
+                      },
+                      background: Container(
+                        alignment: Alignment.centerLeft,
+                        padding: const EdgeInsets.only(left: 20),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.error,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Icon(
+                          Icons.delete,
+                          color: Theme.of(context).colorScheme.onError,
+                        ),
+                      ),
+                      confirmDismiss: (_) => _confirmDeleteSeason(season),
+                      onDismissed: (direction) {
+                        setState(() {
+                          _seasons.removeWhere((s) => s.id == season.id);
+                          if (_currentSeason?.id == season.id) {
+                            _currentSeason =
+                                _seasons.isNotEmpty ? _seasons.first : null;
+                          }
+                        });
+                        _deleteSeason(season);
+                      },
+                      child: seasonCard,
+                    );
                   },
                   childCount: _seasons.length,
                 ),
@@ -1926,7 +1976,7 @@ class _TeamHomePageState extends State<TeamHomePage>
                       final databaseId =
                           DatabaseService.instance.publicShareId!;
 
-                      return GestureDetector(
+                      final seasonCard = GestureDetector(
                         onTap: () {
                           NavigationHelper.navigateTo(
                               context, '/team/$databaseId/season/${season.id}',
@@ -2015,6 +2065,29 @@ class _TeamHomePageState extends State<TeamHomePage>
                                               overflow: TextOverflow.ellipsis,
                                             ),
                                           ),
+                                          if (!kIsWeb &&
+                                              _team?.isTeamAdmin(FirebaseAuth
+                                                      .instance
+                                                      .currentUser
+                                                      ?.uid) ==
+                                                  true) ...[
+                                            const SizedBox(width: 8),
+                                            IconButton(
+                                              icon: Icon(
+                                                Icons.edit,
+                                                size: 20,
+                                                color: Theme.of(context)
+                                                    .colorScheme
+                                                    .primary,
+                                              ),
+                                              onPressed: () =>
+                                                  _showEditSeasonNameDialog(
+                                                      season),
+                                              padding: EdgeInsets.zero,
+                                              constraints:
+                                                  const BoxConstraints(),
+                                            ),
+                                          ],
                                         ],
                                       ),
                                     ),
@@ -2059,6 +2132,42 @@ class _TeamHomePageState extends State<TeamHomePage>
                           },
                         ), // HoverBuilder
                       ); // GestureDetector
+
+                      if (kIsWeb ||
+                          _team?.isTeamAdmin(
+                                  FirebaseAuth.instance.currentUser?.uid) !=
+                              true) {
+                        return seasonCard;
+                      }
+
+                      return Dismissible(
+                        key: Key(season.id.toString()),
+                        direction: DismissDirection.startToEnd,
+                        dismissThresholds: const {
+                          DismissDirection.startToEnd: 0.5,
+                        },
+                        background: Container(
+                          alignment: Alignment.centerLeft,
+                          padding: const EdgeInsets.only(left: 20),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.error,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Icon(
+                            Icons.delete,
+                            color: Theme.of(context).colorScheme.onError,
+                          ),
+                        ),
+                        confirmDismiss: (_) => _confirmDeleteSeason(season),
+                        onDismissed: (direction) {
+                          setState(() {
+                            _importedSeasons
+                                .removeWhere((s) => s.id == season.id);
+                          });
+                          _deleteSeason(season);
+                        },
+                        child: seasonCard,
+                      );
                     },
                     childCount: _importedSeasons.length,
                   ),
@@ -2292,6 +2401,28 @@ class _TeamHomePageState extends State<TeamHomePage>
       var lastDBUsed = await storage.read(key: 'last_db_used');
 
       var dbOpened = false;
+
+      if (FirebaseAuth.instance.currentUser != null &&
+          (lastDBUsed == null || lastDBUsed.isEmpty)) {
+        try {
+          final currentSportId = SportStrategy.current.sportId;
+          final availableDBs = await DatabaseService.instance
+              .getAvailableDatabases(sportFilter: currentSportId);
+          if (availableDBs.isNotEmpty) {
+            final preferredDemoDb =
+                DemoDataSeederService.demoDbNameForSport(currentSportId);
+            lastDBUsed = availableDBs.contains(preferredDemoDb)
+                ? preferredDemoDb
+                : availableDBs.first;
+            await storage.write(key: 'last_db_used', value: lastDBUsed);
+          } else if (DemoDataSeederService.instance.isDemoAccount) {
+            lastDBUsed = await DemoDataSeederService.instance
+                .seedBothSportsDemoDatabases();
+          }
+        } catch (e) {
+          debugPrint('[TeamHomePage] Error auto-selecting database: $e');
+        }
+      }
 
       if (FirebaseAuth.instance.currentUser != null &&
           lastDBUsed != null &&
@@ -3207,84 +3338,243 @@ class _TeamHomePageState extends State<TeamHomePage>
       barrierDismissible: false,
       builder: (BuildContext context) {
         final loc = AppLocalizations.of(context)!;
-        return AlertDialog(
-          title: Text(loc.signInRequired),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                loc.signInToAccessCloudDatabases,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  icon: const Icon(Icons.g_mobiledata),
-                  label: Text(loc.signInWithGoogle),
-                  style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.all(16),
-                  ),
-                  onPressed: () async {
-                    try {
-                      await AuthService.instance.signInWithGoogle();
-                      if (context.mounted) {
-                        Navigator.of(context).pop(true);
-                      }
-                    } catch (e) {
-                      debugPrint('Google sign-in error: $e');
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(loc.signInFailed(e.toString())),
-                            backgroundColor:
-                                Theme.of(context).colorScheme.error,
-                          ),
-                        );
-                      }
-                    }
-                  },
-                ),
-              ),
-              // Only show Apple sign-in on iOS and web
-              if (AuthService.instance.isAppleSignInAvailable) ...[
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    icon: const Icon(Icons.apple),
-                    label: Text(loc.signInWithApple),
-                    style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.all(16),
-                      backgroundColor:
-                          Theme.of(context).colorScheme.surfaceContainerHighest,
-                      foregroundColor: Theme.of(context).colorScheme.onSurface,
+        bool showEmailForm = false;
+        bool isSubmittingEmail = false;
+        bool obscurePassword = true;
+        String? emailError;
+        final emailController = TextEditingController();
+        final passwordController = TextEditingController();
+
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            Future<void> submitEmailSignIn() async {
+              final email = emailController.text.trim();
+              final password = passwordController.text;
+              if (email.isEmpty || password.isEmpty) {
+                setDialogState(() {
+                  emailError = 'Please enter both email and password.';
+                });
+                return;
+              }
+              setDialogState(() {
+                isSubmittingEmail = true;
+                emailError = null;
+              });
+              try {
+                try {
+                  await AuthService.instance
+                      .signInWithEmailPassword(email, password);
+                } on FirebaseAuthException catch (e) {
+                  // Auto-provision the review demo account on first login if needed
+                  if (DemoDataSeederService.isDemoEmail(email) &&
+                      (e.code == 'user-not-found' ||
+                          e.code == 'invalid-credential')) {
+                    await AuthService.instance
+                        .createAccountWithEmailPassword(email, password);
+                  } else {
+                    rethrow;
+                  }
+                }
+                if (context.mounted) {
+                  Navigator.of(context).pop(true);
+                }
+              } catch (e) {
+                if (context.mounted) {
+                  setDialogState(() {
+                    isSubmittingEmail = false;
+                    emailError = AuthService.instance.getErrorMessage(e);
+                  });
+                }
+              }
+            }
+
+            return AlertDialog(
+              title: Text(loc.signInRequired),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      loc.signInToAccessCloudDatabases,
+                      textAlign: TextAlign.center,
                     ),
-                    onPressed: () async {
-                      try {
-                        await AuthService.instance.signInWithApple();
-                        if (context.mounted) {
-                          Navigator.of(context).pop(true);
-                        }
-                      } catch (e) {
-                        debugPrint('Apple sign-in error: $e');
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Sign-in failed: ${e.toString()}'),
-                              backgroundColor:
-                                  Theme.of(context).colorScheme.error,
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        icon: const Icon(Icons.g_mobiledata),
+                        label: Text(loc.signInWithGoogle),
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.all(16),
+                        ),
+                        onPressed: isSubmittingEmail
+                            ? null
+                            : () async {
+                                try {
+                                  await AuthService.instance.signInWithGoogle();
+                                  if (context.mounted) {
+                                    Navigator.of(context).pop(true);
+                                  }
+                                } catch (e) {
+                                  debugPrint('Google sign-in error: $e');
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content:
+                                            Text(loc.signInFailed(e.toString())),
+                                        backgroundColor: Theme.of(context)
+                                            .colorScheme
+                                            .error,
+                                      ),
+                                    );
+                                  }
+                                }
+                              },
+                      ),
+                    ),
+                    // Only show Apple sign-in on iOS and web
+                    if (AuthService.instance.isAppleSignInAvailable) ...[
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          icon: const Icon(Icons.apple),
+                          label: Text(loc.signInWithApple),
+                          style: ElevatedButton.styleFrom(
+                            padding: const EdgeInsets.all(16),
+                            backgroundColor: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerHighest,
+                            foregroundColor:
+                                Theme.of(context).colorScheme.onSurface,
+                          ),
+                          onPressed: isSubmittingEmail
+                              ? null
+                              : () async {
+                                  try {
+                                    await AuthService.instance.signInWithApple();
+                                    if (context.mounted) {
+                                      Navigator.of(context).pop(true);
+                                    }
+                                  } catch (e) {
+                                    debugPrint('Apple sign-in error: $e');
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                              'Sign-in failed: ${e.toString()}'),
+                                          backgroundColor: Theme.of(context)
+                                              .colorScheme
+                                              .error,
+                                        ),
+                                      );
+                                    }
+                                  }
+                                },
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    if (!showEmailForm)
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          key: const ValueKey('sign_in_with_email_toggle'),
+                          icon: const Icon(Icons.email_outlined),
+                          label: const Text('Sign in with Email'),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.all(14),
+                          ),
+                          onPressed: () {
+                            setDialogState(() {
+                              showEmailForm = true;
+                            });
+                          },
+                        ),
+                      )
+                    else ...[
+                      const Divider(height: 24),
+                      TextField(
+                        key: const ValueKey('sign_in_email_field'),
+                        controller: emailController,
+                        keyboardType: TextInputType.emailAddress,
+                        autocorrect: false,
+                        enabled: !isSubmittingEmail,
+                        decoration: const InputDecoration(
+                          labelText: 'Email',
+                          prefixIcon: Icon(Icons.email_outlined),
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        key: const ValueKey('sign_in_password_field'),
+                        controller: passwordController,
+                        obscureText: obscurePassword,
+                        enabled: !isSubmittingEmail,
+                        onSubmitted: (_) => submitEmailSignIn(),
+                        decoration: InputDecoration(
+                          labelText: 'Password',
+                          prefixIcon: const Icon(Icons.lock_outline),
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              obscurePassword
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
                             ),
-                          );
-                        }
-                      }
-                    },
-                  ),
+                            onPressed: () {
+                              setDialogState(() {
+                                obscurePassword = !obscurePassword;
+                              });
+                            },
+                          ),
+                        ),
+                      ),
+                      if (emailError != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          emailError!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                            fontSize: 13,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          key: const ValueKey('sign_in_email_submit'),
+                          onPressed:
+                              isSubmittingEmail ? null : submitEmailSignIn,
+                          icon: isSubmittingEmail
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.login),
+                          label: Text(
+                              isSubmittingEmail ? 'Signing in...' : 'Sign In'),
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.all(14),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-              ],
-            ],
-          ),
-          actions: [],
+              ),
+              actions: const [],
+            );
+          },
         );
       },
     );
@@ -3864,59 +4154,220 @@ class _TeamHomePageState extends State<TeamHomePage>
   }
 
   Future<void> _createSeason() async {
-    late String seasonName;
+    String seasonName = '';
+    String? logoUrl;
+    bool isUploadingImage = false;
 
     await showModalBottomSheet(
         context: context,
         isScrollControlled: true,
         builder: (context) {
-          return Card(
-            child: Padding(
-              padding: EdgeInsets.only(
-                top: 50,
-                left: 50,
-                right: 50,
-                bottom: MediaQuery.of(context).viewInsets.bottom + 50,
-              ),
-              child: SingleChildScrollView(
-                child: Column(children: [
-                  Text(AppLocalizations.of(context)!.newSeason),
-                  TextField(
-                      autofocus: true,
-                      decoration: InputDecoration(
-                          labelText: AppLocalizations.of(context)!.seasonName),
-                      onChanged: (name) => seasonName = name),
-                  Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        TextButton(
-                            child: Text(AppLocalizations.of(context)!.save,
-                                style: const TextStyle(fontSize: 20)),
-                            onPressed: () async {
-                              if (seasonName.isNotEmpty) {
-                                await DatabaseService.instance
-                                    .insert('Seasons', {
-                                  'id': DateTime.now().millisecondsSinceEpoch,
-                                  'name': seasonName,
-                                  'teamId': _team!.id
-                                });
-                                await _loadSeasons();
+          return StatefulBuilder(
+            builder: (BuildContext context, StateSetter setModalState) {
+              return Card(
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    top: 50,
+                    left: 50,
+                    right: 50,
+                    bottom: MediaQuery.of(context).viewInsets.bottom + 50,
+                  ),
+                  child: SingleChildScrollView(
+                    child: Column(children: [
+                      Text(AppLocalizations.of(context)!.newSeason),
+                      TextField(
+                          autofocus: true,
+                          decoration: InputDecoration(
+                              labelText:
+                                  AppLocalizations.of(context)!.seasonName),
+                          onChanged: (name) => seasonName = name),
+                      if (!kIsWeb) ...[
+                        const SizedBox(height: 16),
+                        if (logoUrl != null && logoUrl!.isNotEmpty) ...[
+                          Stack(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: Image.network(
+                                  logoUrl!,
+                                  height: 150,
+                                  width: 240,
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                              Positioned(
+                                top: 4,
+                                right: 4,
+                                child: IconButton(
+                                  icon: const Icon(Icons.close, size: 18),
+                                  onPressed: isUploadingImage
+                                      ? null
+                                      : () {
+                                          setModalState(() {
+                                            logoUrl = null;
+                                          });
+                                        },
+                                  style: IconButton.styleFrom(
+                                    backgroundColor: Colors.red,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.all(4),
+                                    minimumSize: const Size(28, 28),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                        OutlinedButton.icon(
+                          onPressed: isUploadingImage
+                              ? null
+                              : () async {
+                                  setModalState(() {
+                                    isUploadingImage = true;
+                                  });
+                                  try {
+                                    final pickedFile = await ImagePicker()
+                                        .pickImage(source: ImageSource.gallery);
+                                    if (pickedFile != null) {
+                                      final storageRef = FirebaseStorage
+                                          .instance
+                                          .ref()
+                                          .child(
+                                              'player_images/${DateTime.now().millisecondsSinceEpoch}.jpg');
+                                      await storageRef
+                                          .putFile(File(pickedFile.path));
+                                      final downloadUrl =
+                                          await storageRef.getDownloadURL();
+                                      setModalState(() {
+                                        logoUrl = downloadUrl;
+                                        isUploadingImage = false;
+                                      });
+                                    } else {
+                                      setModalState(() {
+                                        isUploadingImage = false;
+                                      });
+                                    }
+                                  } catch (e) {
+                                    setModalState(() {
+                                      isUploadingImage = false;
+                                    });
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                              'Error uploading image: ${e.toString()}'),
+                                          backgroundColor: Theme.of(context)
+                                              .colorScheme
+                                              .error,
+                                        ),
+                                      );
+                                    }
+                                  }
+                                },
+                          icon: isUploadingImage
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : Icon(logoUrl != null && logoUrl!.isNotEmpty
+                                  ? Icons.edit
+                                  : Icons.add_photo_alternate),
+                          label: Text(
+                            isUploadingImage
+                                ? 'Uploading...'
+                                : (logoUrl != null && logoUrl!.isNotEmpty
+                                    ? 'Change Season Image'
+                                    : 'Add Season Image'),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+                      Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            TextButton(
+                                onPressed: isUploadingImage
+                                    ? null
+                                    : () async {
+                                        if (seasonName.trim().isNotEmpty) {
+                                          final newSeasonId = DateTime.now()
+                                              .millisecondsSinceEpoch;
+                                          final previousSeason = _currentSeason ??
+                                              (_seasons.isNotEmpty
+                                                  ? _seasons.first
+                                                  : (_importedSeasons.isNotEmpty
+                                                      ? _importedSeasons.first
+                                                      : null));
 
-                                if (mounted) setState(() {});
-                                if (context.mounted) Navigator.pop(context);
-                              }
-                            }),
-                        TextButton(
-                            child: Text(
-                                AppLocalizations.of(context)!.cancelButton,
-                                style: const TextStyle(fontSize: 20)),
-                            onPressed: () {
-                              Navigator.pop(context);
-                            })
-                      ])
-                ]),
-              ),
-            ),
+                                          await DatabaseService.instance
+                                              .insert('Seasons', {
+                                            'id': newSeasonId,
+                                            'name': seasonName.trim(),
+                                            'teamId': _team!.id,
+                                            if (logoUrl != null)
+                                              'logoUrl': logoUrl,
+                                          });
+
+                                          if (previousSeason != null) {
+                                            final previousPlayers = previousSeason
+                                                    .players.isNotEmpty
+                                                ? previousSeason.players
+                                                : await Player
+                                                    .listFromTeamIdSeasonId(
+                                                        _team!.id,
+                                                        previousSeason.id);
+
+                                            for (final player
+                                                in previousPlayers) {
+                                              final copiedPlayer = Player(
+                                                id: player.id,
+                                                teamId: player.teamId,
+                                                seasonId: newSeasonId,
+                                                firstName: player.firstName,
+                                                lastName: player.lastName,
+                                                number: player.number,
+                                                awayNumber: player.awayNumber,
+                                                profileImage:
+                                                    player.profileImage,
+                                                actionPhoto: player.actionPhoto,
+                                                headshot: player.headshot,
+                                                editPin: player.editPin,
+                                              );
+                                              await DatabaseService.instance
+                                                  .insert('Players',
+                                                      copiedPlayer.toMap());
+                                            }
+                                          }
+
+                                          await _loadSeasons();
+
+                                          if (mounted) setState(() {});
+                                          if (context.mounted) {
+                                            Navigator.pop(context);
+                                          }
+                                        }
+                                      },
+                                child: Text(AppLocalizations.of(context)!.save,
+                                    style: const TextStyle(fontSize: 20))),
+                            TextButton(
+                                onPressed: isUploadingImage
+                                    ? null
+                                    : () {
+                                        Navigator.pop(context);
+                                      },
+                                child: Text(
+                                    AppLocalizations.of(context)!.cancelButton,
+                                    style: const TextStyle(fontSize: 20)))
+                          ])
+                    ]),
+                  ),
+                ),
+              );
+            },
           );
         });
   }
@@ -5317,9 +5768,108 @@ class _TeamHomePageState extends State<TeamHomePage>
     );
   }
 
+  Future<bool?> _confirmDeleteSeason(Season season) async {
+    final loc = AppLocalizations.of(context)!;
+    return showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: Text(loc.confirmDelete),
+          content: Text(loc.areYouSureYouWantToDeleteThisSeason),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(loc.cancelButton),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(dialogContext).colorScheme.error,
+              ),
+              child: Text(loc.delete),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _deleteSeason(Season season) async {
+    try {
+      if (mounted) {
+        setState(() {
+          _seasons.removeWhere((s) => s.id == season.id);
+          _importedSeasons.removeWhere((s) => s.id == season.id);
+          if (_currentSeason?.id == season.id) {
+            _currentSeason = _seasons.isNotEmpty ? _seasons.first : null;
+          }
+        });
+      }
+
+      if (season.logoUrl != null && season.logoUrl!.isNotEmpty) {
+        try {
+          await FirebaseStorage.instance.refFromURL(season.logoUrl!).delete();
+        } catch (_) {
+          // Ignore if image does not exist in storage
+        }
+      }
+
+      final seasonCandidates = await DatabaseService.instance
+          .query('Seasons', orderByChild: 'id', equalTo: season.id);
+      for (final c in seasonCandidates) {
+        final k = c['_key']?.toString();
+        if (k != null) {
+          await DatabaseService.instance.delete('Seasons', key: k);
+        }
+      }
+
+      final playerCandidates = await DatabaseService.instance
+          .query('Players', orderByChild: 'seasonId', equalTo: season.id);
+      for (final c in playerCandidates) {
+        final k = c['_key']?.toString();
+        if (k != null) {
+          await DatabaseService.instance.delete('Players', key: k);
+        }
+      }
+
+      final gameCandidates = await DatabaseService.instance
+          .query('Games', orderByChild: 'seasonId', equalTo: season.id);
+      for (final c in gameCandidates) {
+        final k = c['_key']?.toString();
+        if (k != null) {
+          await DatabaseService.instance.delete('Games', key: k);
+        }
+      }
+
+      final eventCandidates = await DatabaseService.instance
+          .query('Events', orderByChild: 'seasonId', equalTo: season.id);
+      for (final c in eventCandidates) {
+        final k = c['_key']?.toString();
+        if (k != null) {
+          await DatabaseService.instance.delete('Events', key: k);
+        }
+      }
+
+      await _loadSeasons();
+    } catch (e) {
+      if (mounted) {
+        final loc = AppLocalizations.of(context)!;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${loc.errorMessage}: ${e.toString()}'),
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+      }
+    }
+  }
+
   Future<void> _showEditSeasonNameDialog(Season season) async {
     final loc = AppLocalizations.of(context)!;
     final nameController = TextEditingController(text: season.name);
+    String? logoUrl = season.logoUrl;
+    bool isUploadingImage = false;
+    bool shouldDelete = false;
 
     // Capture context-dependent values before async gap
     final dialogContext = context;
@@ -5327,47 +5877,233 @@ class _TeamHomePageState extends State<TeamHomePage>
     final result = await showDialog<bool>(
       context: dialogContext,
       builder: (dialogContext) {
-        return AlertDialog(
-          title: Text(loc.editSeasonName),
-          content: TextField(
-            controller: nameController,
-            decoration: InputDecoration(
-              labelText: loc.seasonName,
-            ),
-            autofocus: true,
-            textCapitalization: TextCapitalization.words,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(loc.cancelButton),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                final newName = nameController.text.trim();
-                if (newName.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(loc.seasonNameRequired)),
-                  );
-                  return;
-                }
-                Navigator.of(context).pop(true);
-              },
-              child: Text(loc.save),
-            ),
-          ],
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            return AlertDialog(
+              title: Text(loc.editSeasonName),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: nameController,
+                      decoration: InputDecoration(
+                        labelText: loc.seasonName,
+                      ),
+                      autofocus: true,
+                      textCapitalization: TextCapitalization.words,
+                    ),
+                    if (!kIsWeb) ...[
+                      const SizedBox(height: 16),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Season Image',
+                            style: Theme.of(dialogContext).textTheme.bodyMedium,
+                          ),
+                          const SizedBox(height: 8),
+                          if (logoUrl != null && logoUrl!.isNotEmpty) ...[
+                            Stack(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Image.network(
+                                    logoUrl!,
+                                    height: 150,
+                                    width: 240,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (context, error, stackTrace) {
+                                      return Container(
+                                        height: 150,
+                                        width: 240,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .surfaceContainerHighest,
+                                        child: Center(
+                                          child: Icon(
+                                            Icons.image_not_supported,
+                                            size: 40,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .outline,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                                Positioned(
+                                  top: 4,
+                                  right: 4,
+                                  child: IconButton(
+                                    icon: const Icon(Icons.close, size: 18),
+                                    onPressed: isUploadingImage
+                                        ? null
+                                        : () {
+                                            setDialogState(() {
+                                              logoUrl = null;
+                                            });
+                                          },
+                                    style: IconButton.styleFrom(
+                                      backgroundColor: Colors.red,
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.all(4),
+                                      minimumSize: const Size(28, 28),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                          OutlinedButton.icon(
+                            onPressed: isUploadingImage
+                                ? null
+                                : () async {
+                                    setDialogState(() {
+                                      isUploadingImage = true;
+                                    });
+                                    try {
+                                      final pickedFile = await ImagePicker()
+                                          .pickImage(
+                                              source: ImageSource.gallery);
+                                      if (pickedFile != null) {
+                                        final storageRef = FirebaseStorage
+                                            .instance
+                                            .ref()
+                                            .child(
+                                                'player_images/${DateTime.now().millisecondsSinceEpoch}.jpg');
+                                        await storageRef
+                                            .putFile(File(pickedFile.path));
+                                        final downloadUrl =
+                                            await storageRef.getDownloadURL();
+                                        setDialogState(() {
+                                          logoUrl = downloadUrl;
+                                          isUploadingImage = false;
+                                        });
+                                      } else {
+                                        setDialogState(() {
+                                          isUploadingImage = false;
+                                        });
+                                      }
+                                    } catch (e) {
+                                      setDialogState(() {
+                                        isUploadingImage = false;
+                                      });
+                                      if (dialogContext.mounted) {
+                                        ScaffoldMessenger.of(dialogContext)
+                                            .showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                                'Error uploading image: ${e.toString()}'),
+                                            backgroundColor:
+                                                Theme.of(dialogContext)
+                                                    .colorScheme
+                                                    .error,
+                                          ),
+                                        );
+                                      }
+                                    }
+                                  },
+                            icon: isUploadingImage
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2),
+                                  )
+                                : Icon(logoUrl != null && logoUrl!.isNotEmpty
+                                    ? Icons.edit
+                                    : Icons.add_photo_alternate),
+                            label: Text(
+                              isUploadingImage
+                                  ? 'Uploading...'
+                                  : (logoUrl != null && logoUrl!.isNotEmpty
+                                      ? 'Change Image'
+                                      : 'Add Image'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                if (!kIsWeb)
+                  TextButton(
+                    onPressed: isUploadingImage
+                        ? null
+                        : () async {
+                            final confirmed =
+                                await _confirmDeleteSeason(season);
+                            if (confirmed == true && dialogContext.mounted) {
+                              shouldDelete = true;
+                              Navigator.of(dialogContext).pop(false);
+                            }
+                          },
+                    style: TextButton.styleFrom(
+                      foregroundColor:
+                          Theme.of(dialogContext).colorScheme.error,
+                    ),
+                    child: Text(loc.delete),
+                  ),
+                TextButton(
+                  onPressed: isUploadingImage
+                      ? null
+                      : () => Navigator.of(dialogContext).pop(false),
+                  child: Text(loc.cancelButton),
+                ),
+                ElevatedButton(
+                  onPressed: isUploadingImage
+                      ? null
+                      : () {
+                          final newName = nameController.text.trim();
+                          if (newName.isEmpty) {
+                            ScaffoldMessenger.of(dialogContext).showSnackBar(
+                              SnackBar(content: Text(loc.seasonNameRequired)),
+                            );
+                            return;
+                          }
+                          Navigator.of(dialogContext).pop(true);
+                        },
+                  child: Text(loc.save),
+                ),
+              ],
+            );
+          },
         );
       },
     );
 
-    if (result == true) {
+    if (shouldDelete) {
+      await _deleteSeason(season);
+    } else if (result == true) {
       final newName = nameController.text.trim();
-      if (newName.isNotEmpty && newName != season.name) {
+      final nameChanged = newName != season.name;
+      final logoChanged = logoUrl != season.logoUrl;
+      if (newName.isNotEmpty && (nameChanged || logoChanged)) {
         try {
-          // Update season name in database
+          if (logoChanged &&
+              season.logoUrl != null &&
+              season.logoUrl!.isNotEmpty) {
+            try {
+              await FirebaseStorage.instance
+                  .refFromURL(season.logoUrl!)
+                  .delete();
+            } catch (_) {
+              // Ignore if old image does not exist in storage
+            }
+          }
+
+          // Update season in database
           await DatabaseService.instance.update(
             'Seasons',
-            {'name': newName},
+            {
+              'name': newName,
+              'logoUrl': logoUrl,
+            },
             key: season.id.toString(),
           );
 
@@ -5380,9 +6116,16 @@ class _TeamHomePageState extends State<TeamHomePage>
                 id: season.id,
                 name: newName,
                 teamId: season.teamId,
-                logoUrl: season.logoUrl,
+                logoUrl: logoUrl,
                 isFromImport: season.isFromImport,
-              )..team = season.team;
+              )
+                ..team = season.team
+                ..games = season.games
+                ..players = season.players
+                ..teams = season.teams;
+              if (_currentSeason?.id == season.id) {
+                _currentSeason = _seasons[index];
+              }
             }
           });
 

@@ -2,6 +2,7 @@ import 'package:html/parser.dart' show parse;
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 import 'package:team_sync/features/data_import/models/import_models.dart';
+import 'package:team_sync/features/data_import/services/bound_auth_service.dart';
 
 /// Parser for Bound (gobound.com) stats pages
 /// Fetches HTML from the provided URL and extracts player stats
@@ -17,29 +18,43 @@ class BoundStatsImporterService {
     required int teamId,
     required int seasonId,
   }) async {
-    final rows = <ImportRow>[];
-    int rowNumber = 0;
-
     try {
       final uri = Uri.parse(url);
-      final response = await _client.get(
+      final response = await BoundAuthService.instance.get(
         uri,
-        headers: {
-          'User-Agent':
-              'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          'Accept':
-              'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
-        },
+        client: _client,
       );
 
       if (response.statusCode != 200) {
         throw Exception('Failed to load stats. Status: ${response.statusCode}');
       }
 
-      final document = parse(response.body);
+      return parseStatsHtml(
+        html: response.body,
+        teamId: teamId,
+        seasonId: seasonId,
+      );
+    } catch (e) {
+      debugPrint('Error parsing stats HTML: $e');
+      rethrow;
+    }
+  }
 
-      // Select the responsive table
-      final table = document.querySelector('.table-responsive table');
+  /// Parse stats directly from rendered HTML content
+  List<ImportRow> parseStatsHtml({
+    required String html,
+    required int teamId,
+    required int seasonId,
+  }) {
+    final rows = <ImportRow>[];
+    int rowNumber = 0;
+
+    try {
+      final document = parse(html);
+
+      // Select the responsive table (or fallback to any table with Athlete header)
+      final table = document.querySelector('.table-responsive table') ??
+          document.querySelector('table');
       if (table == null) return rows;
 
       final trs = table.querySelectorAll('tr');
@@ -49,14 +64,17 @@ class BoundStatsImporterService {
 
       // Find header row
       for (final tr in trs) {
-        final tds = tr.querySelectorAll('td');
-        if (tds.isEmpty) continue;
+        var headerCells = tr.querySelectorAll('td');
+        if (headerCells.isEmpty) {
+          headerCells = tr.querySelectorAll('th');
+        }
+        if (headerCells.isEmpty) continue;
 
         // If first col is 'Athlete', this is header
-        if (tds[0].text.trim().toLowerCase().startsWith('athlete')) {
-          for (int i = 0; i < tds.length; i++) {
+        if (headerCells[0].text.trim().toLowerCase().startsWith('athlete')) {
+          for (int i = 0; i < headerCells.length; i++) {
             // Clean header (remove newlines, trim)
-            colMap[tds[i].text.trim().toUpperCase()] = i;
+            colMap[headerCells[i].text.trim().toUpperCase()] = i;
           }
           break;
         }

@@ -77,7 +77,7 @@ class GameStats implements StatLeaders {
           }
 
           // Fallback: treat soccer-style shot goals as 1 point in basketball stats
-          if (SportStrategy.current.sportId == 'basketball' &&
+          if (SportStrategy.isBasketball &&
               event.eventData == ShotResult.goal.index) {
             stats._playerPoints
                 .update(playerId, (value) => value + 1, ifAbsent: () => 1);
@@ -360,6 +360,37 @@ enum GameStatus {
   }
 
   String get display {
+    if (SportStrategy.isBasketball) {
+      switch (index) {
+        case 0:
+          return 'Not Started';
+        case 1:
+          return '1st Quarter';
+        case 2:
+          return 'End of 1st';
+        case 3:
+          return '2nd Quarter';
+        case 4:
+          return 'Halftime';
+        case 5:
+          return '3rd Quarter';
+        case 6:
+          return 'End of 3rd';
+        case 7:
+          return '4th Quarter';
+        case 8:
+          return 'Overtime';
+        case 9:
+          return 'Final';
+        case 10:
+          return 'Final - OT';
+        case 11:
+          return 'Final - OT';
+      }
+
+      return '-';
+    }
+
     switch (index) {
       case 0:
         return 'Not Started';
@@ -421,10 +452,10 @@ class Game {
     }
   }
 
-  String getScore(int teamId, {int? minute}) {
-    // If no scoring events exist and no minute filter is applied,
+  String getScore(int teamId, {int? minute, GameEvent? atEvent}) {
+    // If no scoring events exist and no minute/event filter is applied,
     // use the stored scores (for imported games without event data)
-    if (scoringEvents.isEmpty && minute == null) {
+    if (scoringEvents.isEmpty && minute == null && atEvent == null) {
       final teamScore = isHomeTeam(teamId) ? homeTeamScore : awayTeamScore;
       final opponentScore = isHomeTeam(teamId) ? awayTeamScore : homeTeamScore;
       return '$teamScore - $opponentScore';
@@ -434,19 +465,25 @@ class Game {
     int opponentScore = 0;
 
     for (final event in scoringEvents) {
-      if (minute != null) {
-        if (event.eventMinute <= minute) {
-          if (event.team.id == teamId) {
-            teamScore++;
-          } else {
-            opponentScore++;
-          }
-        }
-      } else {
-        if (event.team.id == teamId) {
-          teamScore++;
+      bool include = true;
+      if (atEvent != null) {
+        if (atEvent.eventMinute > 0 && event.eventMinute > 0) {
+          include = event.eventMinute < atEvent.eventMinute ||
+              (event.eventMinute == atEvent.eventMinute &&
+                  event.index <= atEvent.index);
         } else {
-          opponentScore++;
+          include = event.index <= atEvent.index;
+        }
+      } else if (minute != null) {
+        include = event.eventMinute <= minute;
+      }
+
+      if (include) {
+        final val = event.eventValue;
+        if (event.team.id == teamId) {
+          teamScore += val;
+        } else {
+          opponentScore += val;
         }
       }
     }
@@ -660,7 +697,10 @@ class Game {
     scoringEvents = allGameEvents
         .where((e) => e.eventMinute > -2 && e.isGoalEvent)
         .toList(growable: true);
-    scoringEvents.sort((a, b) => a.eventMinute.compareTo(b.eventMinute));
+    scoringEvents.sort((a, b) {
+      final cmp = a.eventMinute.compareTo(b.eventMinute);
+      return cmp != 0 ? cmp : a.index.compareTo(b.index);
+    });
 
     gameEvents =
         allGameEvents.where((e) => e.eventMinute > -2).toList(growable: true);

@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.14.5+151
+version: 1.14.15+161
 
 environment:
   sdk: ^3.5.2
@@ -81,16 +81,18 @@ dependencies:
   video_player: ^2.10.1
   qr_flutter: ^4.1.0
   http: ^1.6.0
-  integration_test:
-    sdk: flutter
   table_calendar: ^3.2.0
   html: ^0.15.6
   universal_io: ^2.3.1
+  shorebird_code_push: ^2.0.7
+  package_info_plus: ^9.0.1
 
   # keep dev deps below
 
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  integration_test:
     sdk: flutter
 
 
@@ -109,8 +111,7 @@ dev_dependencies:
 flutter_launcher_icons:
   android: true # To keep your Android icon
   ios: true     # To generate iOS icons
-  # image_path: "assets/images/pngs/soccer_icon_no_background.png" # Path to your high-res icon
-  image_path: "assets/images/pngs/basketball_icon_no_background.png" # Path to your high-res icon
+  image_path: "assets/images/pngs/soccer_icon_no_background.png" # Default (soccer); use flutter_launcher_icons-basketball.yaml for basketball
   remove_alpha_ios: true
 
 flutter:
@@ -123,3 +124,4 @@ flutter:
     - assets/PRIVACY_POLICY.md
     - assets/TERMS_OF_USE.md
     - .env
+    - shorebird.yaml

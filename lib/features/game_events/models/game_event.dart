@@ -263,10 +263,40 @@ class GameEvent {
   }
 
   Widget get image {
+    final icon = SportStrategy.current.getEventIcon(this);
+    if (icon != null) {
+      return Icon(icon, size: 32, color: _basketballIconColor);
+    }
     return Image.asset(imageAsset, width: 36, height: 36);
   }
 
+  Color get _basketballIconColor {
+    switch (eventType) {
+      case 'Point':
+        return Colors.green;
+      case 'Miss':
+        return Colors.orange;
+      case 'Rebound':
+        return Colors.blue;
+      case 'Assist':
+        return Colors.lightGreen;
+      case 'Steal':
+        return Colors.deepPurple;
+      case 'Block':
+        return Colors.blueGrey;
+      case 'Turnover':
+        return Colors.brown;
+      case 'Foul':
+        return Colors.deepOrange;
+      default:
+        return Colors.grey;
+    }
+  }
+
   bool get shouldTweet {
+    if (SportStrategy.isBasketball) {
+      return eventType == 'Period';
+    }
     return (eventType == 'Period') ||
         ((eventType == 'Shot' || eventType == 'PenaltyKick') &&
             eventData == ShotResult.goal.index);
@@ -281,28 +311,38 @@ class GameEvent {
 
   String tweetText(Game game) {
     if (eventType == 'Period') {
-      String tweetText = (this as Period).display;
+      String tweetText = display;
       if (tweetText == '1st Half' ||
           tweetText == '2nd Half' ||
           tweetText == '1st OT' ||
           tweetText == '2nd OT' ||
           tweetText == 'Overtime' ||
-          tweetText == 'Shootout') {
+          tweetText == 'Shootout' ||
+          tweetText == '1st Quarter' ||
+          tweetText == '2nd Quarter' ||
+          tweetText == '3rd Quarter' ||
+          tweetText == '4th Quarter') {
         tweetText += ' Starting';
       }
       return '$tweetText\n\n${game.tweetStatusAtEvent(this)}';
     } else if (isGoalEvent) {
+      if (SportStrategy.isBasketball) {
+        final scorer = player != null ? player!.displayName : team.shortName;
+        return '$display by $scorer\n\n${game.tweetStatusAtEvent(this)}';
+      }
+
       String tweetText;
+      final minPrefix = eventMinute > 0 ? '($eventMinute\') ' : '';
       if (player != null) {
         if (player!.id == -2) {
           final isHomeTeam = game.homeTeam.id == team.id;
           final opponentTeamName = isHomeTeam ? game.awayTeam.shortName : game.homeTeam.shortName;
-          tweetText = '($eventMinute\') Own Goal by $opponentTeamName';
+          tweetText = '${minPrefix}Own Goal by $opponentTeamName';
         } else {
-          tweetText = '($eventMinute\') Goal by ${player!.displayName}';
+          tweetText = '${minPrefix}Goal by ${player!.displayName}';
         }
       } else {
-        tweetText = '($eventMinute\') Goal by ${team.shortName}';
+        tweetText = '${minPrefix}Goal by ${team.shortName}';
       }
 
       tweetText = '$tweetText\n\n${game.tweetStatus()}';
@@ -393,7 +433,7 @@ class GameEvent {
     final playerId = map['playerId'] as int?;
     // Allow null player (for opponent stats or team stats)
     Player? player;
-    if (playerId != null) {
+    if (playerId != null && playerId != -1) {
       player = await Player.singleFromIdSeasonId(playerId, game.seasonId);
     }
 

@@ -2,6 +2,7 @@ import 'package:html/parser.dart' show parse;
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 import 'package:team_sync/features/data_import/models/import_models.dart';
+import 'package:team_sync/features/data_import/services/bound_auth_service.dart';
 
 /// Parser for Bound (gobound.com) roster pages
 /// Fetches HTML from the provided URL and extracts player data
@@ -17,19 +18,11 @@ class BoundRosterImporterService {
     required int teamId,
     required int seasonId,
   }) async {
-    final rows = <ImportRow>[];
-    int rowNumber = 0;
-
     try {
       final uri = Uri.parse(url);
-      final response = await _client.get(
+      final response = await BoundAuthService.instance.get(
         uri,
-        headers: {
-          'User-Agent':
-              'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          'Accept':
-              'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
-        },
+        client: _client,
       );
 
       if (response.statusCode != 200) {
@@ -37,7 +30,28 @@ class BoundRosterImporterService {
             'Failed to load roster. Status: ${response.statusCode}');
       }
 
-      final document = parse(response.body);
+      return parseRosterHtml(
+        html: response.body,
+        teamId: teamId,
+        seasonId: seasonId,
+      );
+    } catch (e) {
+      debugPrint('Error parsing roster HTML: $e');
+      rethrow;
+    }
+  }
+
+  /// Parse roster directly from rendered HTML content
+  List<ImportRow> parseRosterHtml({
+    required String html,
+    required int teamId,
+    required int seasonId,
+  }) {
+    final rows = <ImportRow>[];
+    int rowNumber = 0;
+
+    try {
+      final document = parse(html);
 
       // Select the main table (often just 'table')
       // Based on research:
@@ -45,8 +59,17 @@ class BoundRosterImporterService {
       final tables = document.querySelectorAll('table');
       if (tables.isEmpty) return rows;
 
-      // Usually the first table is the roster
-      final table = tables.first;
+      // Prefer a table whose header/content looks like a roster table, fallback to first
+      final table = tables.firstWhere(
+        (t) {
+          final text = t.text.toLowerCase();
+          return text.contains('name') &&
+              (text.contains('year') ||
+                  text.contains('grade') ||
+                  text.contains('pos'));
+        },
+        orElse: () => tables.first,
+      );
       final trs = table.querySelectorAll('tr');
 
       // Detect indices from header
@@ -70,8 +93,10 @@ class BoundRosterImporterService {
             if (text.contains('name')) nameIdx = i;
             if (text.contains('#') || text.contains('number')) numberIdx = i;
             if (text.contains('year') || text.contains('grade')) yearIdx = i;
-            if (text.contains('pos')) posIdx = i;
-            if (text.contains('ht') || text.contains('height')) heightIdx = i;
+            if (text.contains('pos') && !text.contains('secondary')) {
+              posIdx = i;
+            }
+            if (text == 'ht' || text.contains('height')) heightIdx = i;
           }
         }
       }

@@ -501,5 +501,34 @@
   "timeOptional": "Time (optional)",
   "importStats": "Import Stats",
   "importStatsConfirm": "Are you sure you want to import stats? This will overwrite existing game events.",
-  "importStatsButton": "Import"
+  "importStatsButton": "Import",
+  "about": "About",
+  "version": "Version",
+  "buildNumber": "Build",
+  "patchNumber": "Patch {number}",
+  "@patchNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "updateReadyBannerMessage": "An update is ready! Close and reopen the app to apply it.",
+  "appUpdatedToVersion": "App updated to v{version}!",
+  "@appUpdatedToVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "dismiss": "Dismiss",
+  "checkForUpdates": "Check for Updates",
+  "checkForUpdatesSubtitle": "Check for available app updates",
+  "checkingForUpdates": "Checking for updates...",
+  "downloadingUpdate": "Downloading update...",
+  "updateReadyRestartShort": "Update ready — restart app to apply",
+  "appIsUpToDate": "You're already on the latest version.",
+  "updateCheckUnavailable": "Update checks are only available in release builds.",
+  "updateCheckFailed": "Could not check for updates. Please try again later."
 }

@@ -4,6 +4,7 @@ import 'package:speech_to_text/speech_to_text.dart';
 import 'package:team_sync/features/games/models/game.dart';
 import 'package:team_sync/features/game_events/models/game_event.dart';
 import 'package:team_sync/features/players/models/player.dart';
+import 'package:team_sync/features/sports/services/sport_strategy.dart';
 
 class SpeechEventService {
   static final SpeechEventService instance = SpeechEventService._internal();
@@ -70,34 +71,110 @@ class SpeechEventService {
     String eventType = 'Shot';
     int eventData = 0; // Default Goal
 
-    if (text.contains('goal') || text.contains('score')) {
-      eventType = 'Shot';
-      eventData = 0; // ShotResult.goal.index
-    } else if (text.contains('save')) {
-      eventType = 'Save';
-    } else if (text.contains('foul')) {
-      eventType = 'Foul';
-    } else if (text.contains('assist')) {
-      eventType = 'Assist';
-    } else if (text.contains('yellow')) {
-      eventType = 'Card';
-      eventData = 1; // Yellow
-    } else if (text.contains('red')) {
-      eventType = 'Card';
-      eventData = 2; // Red
-    } else if (text.contains('corner')) {
-      eventType = 'Corner';
-    } else if (text.contains('offside')) {
-      eventType = 'Offsides';
-    } else if (text.contains('shot')) {
-      eventType = 'Shot';
-      eventData = 3; // Off Target by default, user can correct it
-      if (text.contains('post')) eventData = 2;
-      if (text.contains('block')) eventData = 4;
-      if (text.contains('save')) eventData = 1;
+    if (SportStrategy.isBasketball) {
+      final isMissed = text.contains('miss');
+      final isExplicitThree = text.contains('three point') ||
+          text.contains('three-point') ||
+          text.contains('3 point') ||
+          text.contains('3-point') ||
+          text.contains('3pt') ||
+          text.contains('triple');
+      final isExplicitTwo = text.contains('two point') ||
+          text.contains('two-point') ||
+          text.contains('2 point') ||
+          text.contains('2-point') ||
+          text.contains('2pt') ||
+          text.contains('layup') ||
+          text.contains('lay up') ||
+          text.contains('dunk') ||
+          text.contains('jumper') ||
+          text.contains('jump shot');
+      final isFreeThrow = text.contains('free throw') ||
+          text.contains('foul shot') ||
+          RegExp(r'\bft\b').hasMatch(text);
+      final isStandaloneThree = RegExp(
+              r'(?<!number )(?<!twenty )(?<!thirty )(?<!forty )(?<!fifty )(?<!sixty )(?<!seventy )(?<!eighty )(?<!ninety )\bthree\b')
+          .hasMatch(text);
+      final isStandaloneTwo = RegExp(
+              r'(?<!number )(?<!twenty )(?<!thirty )(?<!forty )(?<!fifty )(?<!sixty )(?<!seventy )(?<!eighty )(?<!ninety )\btwo\b')
+          .hasMatch(text);
+
+      if (text.contains('rebound') || text.contains('board')) {
+        eventType = 'Rebound';
+        eventData = text.contains('offens') ? 2 : 3;
+      } else if (text.contains('assist') || text.contains('dime')) {
+        eventType = 'Assist';
+        eventData = 0;
+      } else if (text.contains('steal')) {
+        eventType = 'Steal';
+        eventData = 0;
+      } else if (text.contains('block')) {
+        eventType = 'Block';
+        eventData = 0;
+      } else if (text.contains('turnover') ||
+          text.contains('travel') ||
+          text.contains('double dribble')) {
+        eventType = 'Turnover';
+        eventData = 0;
+      } else if (isFreeThrow) {
+        eventType = isMissed ? 'Miss' : 'Point';
+        eventData = 1;
+      } else if (text.contains('foul')) {
+        eventType = 'Foul';
+        eventData = 0;
+      } else if (isExplicitThree) {
+        eventType = isMissed ? 'Miss' : 'Point';
+        eventData = 3;
+      } else if (isExplicitTwo) {
+        eventType = isMissed ? 'Miss' : 'Point';
+        eventData = 2;
+      } else if (isStandaloneThree) {
+        eventType = isMissed ? 'Miss' : 'Point';
+        eventData = 3;
+      } else if (isStandaloneTwo ||
+          text.contains('basket') ||
+          text.contains('bucket') ||
+          text.contains('field goal') ||
+          text.contains('score') ||
+          text.contains('made') ||
+          text.contains('point') ||
+          text.contains('shot') ||
+          isMissed) {
+        eventType = isMissed ? 'Miss' : 'Point';
+        eventData = 2;
+      } else {
+        return null;
+      }
     } else {
-      // If we can't identify the event, we fail early to not create junk
-      return null;
+      if (text.contains('goal') || text.contains('score')) {
+        eventType = 'Shot';
+        eventData = 0; // ShotResult.goal.index
+      } else if (text.contains('save')) {
+        eventType = 'Save';
+      } else if (text.contains('foul')) {
+        eventType = 'Foul';
+      } else if (text.contains('assist')) {
+        eventType = 'Assist';
+      } else if (text.contains('yellow')) {
+        eventType = 'Card';
+        eventData = 1; // Yellow
+      } else if (text.contains('red')) {
+        eventType = 'Card';
+        eventData = 2; // Red
+      } else if (text.contains('corner')) {
+        eventType = 'Corner';
+      } else if (text.contains('offside')) {
+        eventType = 'Offsides';
+      } else if (text.contains('shot')) {
+        eventType = 'Shot';
+        eventData = 3; // Off Target by default, user can correct it
+        if (text.contains('post')) eventData = 2;
+        if (text.contains('block')) eventData = 4;
+        if (text.contains('save')) eventData = 1;
+      } else {
+        // If we can't identify the event, we fail early to not create junk
+        return null;
+      }
     }
 
     // 2. Identify Player Name/Team

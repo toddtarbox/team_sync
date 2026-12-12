@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>TeamSync</string>
+	<string>$(APP_DISPLAY_NAME)</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -30,17 +30,20 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>com.googleusercontent.apps.542457934179-huq726t2agepvcaa7fq2do3abob3eb1j</string>
+				<string>com.googleusercontent.apps.542457934179-5ppus7gssn8c8ucn7n247bnsb2ltf8j7</string>
 			</array>
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>GIDClientID</key>
-	<string>542457934179-huq726t2agepvcaa7fq2do3abob3eb1j.apps.googleusercontent.com</string>
+	<string>$(GID_CLIENT_ID)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<string>NO</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>TeamSync needs access to your camera to allow you to take and upload profile pictures or team photos.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>TeamSync needs microphone access to hear your dictated game events.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

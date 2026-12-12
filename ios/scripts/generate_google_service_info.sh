@@ -87,6 +87,7 @@ if [ "$IS_BASKETBALL" -eq 1 ]; then
   CLIENT_ID=$(get_val "CLIENT_ID" "IOS_CLIENT_ID_BASKETBALL" "")
   REVERSED_CLIENT_ID=$(get_val "REVERSED_CLIENT_ID" "IOS_REVERSED_CLIENT_ID_BASKETBALL" "")
   GOOGLE_APP_ID=$(get_val "GOOGLE_APP_ID" "IOS_GOOGLE_APP_ID_BASKETBALL" "")
+  BUNDLE_ID="${PRODUCT_BUNDLE_IDENTIFIER:-${IOS_BUNDLE_ID_BASKETBALL:-com.tsquared.teamsync.basketball}}"
   
   # Fallback to shared if specific not found (except App ID, which must be specific)
   if [ -z "$CLIENT_ID" ]; then CLIENT_ID=$(get_val "CLIENT_ID" "IOS_CLIENT_ID" ""); fi
@@ -100,6 +101,7 @@ else
 
   GOOGLE_APP_ID=$(get_val "GOOGLE_APP_ID" "IOS_GOOGLE_APP_ID_SOCCER" "")
   if [ -z "$GOOGLE_APP_ID" ]; then GOOGLE_APP_ID=$(get_val "GOOGLE_APP_ID" "IOS_GOOGLE_APP_ID" ""); fi
+  BUNDLE_ID="${PRODUCT_BUNDLE_IDENTIFIER:-${IOS_BUNDLE_ID_SOCCER:-${IOS_BUNDLE_ID:-com.tsquared.teamsync.soccer}}}"
 fi
 
 if [ -z "$REVERSED_CLIENT_ID" ] && [ -n "$CLIENT_ID" ]; then

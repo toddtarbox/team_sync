@@ -182,11 +182,22 @@ class _PlayersPageState extends State<PlayersPage> {
                                 DismissDirection.startToEnd:
                                     0.5, // Require 50% swipe to trigger
                               },
-                              background: Container(color: Colors.red),
+                              background: Container(
+                                alignment: Alignment.centerLeft,
+                                padding: const EdgeInsets.only(left: 20),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).colorScheme.error,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Icon(
+                                  Icons.delete,
+                                  color: Theme.of(context).colorScheme.onError,
+                                ),
+                              ),
                               confirmDismiss: kIsWeb
                                   ? (_) => Future.value(false)
                                   : (_) {
-                                      return showDialog(
+                                      return showDialog<bool>(
                                         context: context,
                                         builder: (BuildContext context) {
                                           return AlertDialog(
@@ -200,17 +211,23 @@ class _PlayersPageState extends State<PlayersPage> {
                                               TextButton(
                                                 child: Text(AppLocalizations.of(
                                                         context)!
-                                                    .continueButton),
-                                                onPressed: () {
-                                                  Navigator.pop(context, true);
-                                                },
-                                              ),
-                                              TextButton(
-                                                child: Text(AppLocalizations.of(
-                                                        context)!
                                                     .cancelButton),
                                                 onPressed: () {
                                                   Navigator.pop(context, false);
+                                                },
+                                              ),
+                                              TextButton(
+                                                style: TextButton.styleFrom(
+                                                  foregroundColor:
+                                                      Theme.of(context)
+                                                          .colorScheme
+                                                          .error,
+                                                ),
+                                                child: Text(AppLocalizations.of(
+                                                        context)!
+                                                    .delete),
+                                                onPressed: () {
+                                                  Navigator.pop(context, true);
                                                 },
                                               ),
                                             ],
@@ -218,32 +235,12 @@ class _PlayersPageState extends State<PlayersPage> {
                                         },
                                       );
                                     },
-                              onDismissed: (direction) async {
-                                if (player.profileImage != null &&
-                                    player.profileImage!.isNotEmpty) {
-                                  try {
-                                    await FirebaseStorage.instance
-                                        .refFromURL(player.profileImage!)
-                                        .delete();
-                                  } catch (e) {
-                                    // Image may not exist, so we can ignore.
-                                  }
-                                }
-                                // Find child keys where id==player.id and seasonId==widget.season.id
-                                final candidates = await DatabaseService
-                                    .instance
-                                    .query('Players',
-                                        orderByChild: 'id', equalTo: player.id);
-                                for (final c in candidates) {
-                                  if (c['seasonId'] == widget.season.id) {
-                                    final k = c['_key']?.toString();
-                                    if (k != null) {
-                                      await DatabaseService.instance
-                                          .delete('Players', key: k);
-                                    }
-                                  }
-                                }
-                                setState(() {});
+                              onDismissed: (direction) {
+                                setState(() {
+                                  players
+                                      .removeWhere((p) => p.id == player.id);
+                                });
+                                _deletePlayer(player);
                               },
                               child: GestureDetector(
                                 onTap: () {
@@ -265,66 +262,152 @@ class _PlayersPageState extends State<PlayersPage> {
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(12),
                                   ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(12.0),
-                                    child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        // Player avatar
-                                        Flexible(
-                                          flex: 3,
-                                          child: ResponsivePlayerAvatar(
-                                            player: player,
-                                            avatarSize: 80,
-                                            season: widget.season,
-                                            useLatestImages: true,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 12),
-                                        // Player name
-                                        Flexible(
-                                          flex: 2,
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 8),
-                                            child: Text(
-                                              player.displayName,
-                                              style: const TextStyle(
-                                                fontSize: 16,
-                                                fontWeight: FontWeight.bold,
+                                  child: Stack(
+                                    children: [
+                                      Center(
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(12.0),
+                                          child: Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              // Player avatar
+                                              Flexible(
+                                                flex: 3,
+                                                child: ResponsivePlayerAvatar(
+                                                  player: player,
+                                                  avatarSize: 80,
+                                                  season: widget.season,
+                                                  useLatestImages: true,
+                                                ),
                                               ),
-                                              textAlign: TextAlign.center,
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
+                                              const SizedBox(height: 12),
+                                              // Player name
+                                              Flexible(
+                                                flex: 2,
+                                                child: Padding(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                          horizontal: 8),
+                                                  child: Text(
+                                                    player.displayName,
+                                                    style: const TextStyle(
+                                                      fontSize: 16,
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                    ),
+                                                    textAlign: TextAlign.center,
+                                                    maxLines: 2,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(height: 8),
+                                              // Player number
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 12,
+                                                  vertical: 4,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: widget
+                                                      .season.team.color1
+                                                      .withValues(alpha: 0.1),
+                                                  borderRadius:
+                                                      BorderRadius.circular(12),
+                                                ),
+                                                child: Text(
+                                                  player.displayNumbers,
+                                                  style: TextStyle(
+                                                    fontSize: 15,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: widget
+                                                        .season.team.color1,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
-                                        const SizedBox(height: 8),
-                                        // Player number
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 4,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: widget.season.team.color1
-                                                .withValues(alpha: 0.1),
-                                            borderRadius:
-                                                BorderRadius.circular(12),
-                                          ),
-                                          child: Text(
-                                            player.displayNumbers,
-                                            style: TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w600,
-                                              color: widget.season.team.color1,
+                                      ),
+                                      if (!kIsWeb)
+                                        Positioned(
+                                          top: 4,
+                                          right: 4,
+                                          child: IconButton(
+                                            icon: Icon(
+                                              Icons.delete_outline,
+                                              size: 20,
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .error,
                                             ),
+                                            tooltip:
+                                                AppLocalizations.of(context)!
+                                                    .delete,
+                                            onPressed: () async {
+                                              final confirmed =
+                                                  await showDialog<bool>(
+                                                context: context,
+                                                builder: (BuildContext
+                                                    dialogContext) {
+                                                  return AlertDialog(
+                                                    title: Text(
+                                                        AppLocalizations.of(
+                                                                dialogContext)!
+                                                            .confirmDelete),
+                                                    content: Text(AppLocalizations
+                                                            .of(dialogContext)!
+                                                        .areYouSureYouWantToDeleteThisPlayer),
+                                                    actions: [
+                                                      TextButton(
+                                                        onPressed: () {
+                                                          Navigator.pop(
+                                                              dialogContext,
+                                                              false);
+                                                        },
+                                                        child: Text(
+                                                            AppLocalizations.of(
+                                                                    dialogContext)!
+                                                                .cancelButton),
+                                                      ),
+                                                      TextButton(
+                                                        onPressed: () {
+                                                          Navigator.pop(
+                                                              dialogContext,
+                                                              true);
+                                                        },
+                                                        style: TextButton
+                                                            .styleFrom(
+                                                          foregroundColor:
+                                                              Theme.of(
+                                                                      dialogContext)
+                                                                  .colorScheme
+                                                                  .error,
+                                                        ),
+                                                        child: Text(
+                                                            AppLocalizations.of(
+                                                                    dialogContext)!
+                                                                .delete),
+                                                      ),
+                                                    ],
+                                                  );
+                                                },
+                                              );
+
+                                              if (confirmed == true) {
+                                                await _deletePlayer(player);
+                                                if (mounted) {
+                                                  setState(() {});
+                                                }
+                                              }
+                                            },
                                           ),
                                         ),
-                                      ],
-                                    ),
+                                    ],
                                   ),
                                 ),
                               ),
@@ -1030,6 +1113,95 @@ class _PlayersPageState extends State<PlayersPage> {
                                             style:
                                                 const TextStyle(fontSize: 20))),
                                 GestureDetector(
+                                    onTap: isSaving
+                                        ? null
+                                        : () async {
+                                            final confirmed =
+                                                await showDialog<bool>(
+                                              context: context,
+                                              builder: (BuildContext
+                                                  dialogContext) {
+                                                return AlertDialog(
+                                                  title: Text(
+                                                      AppLocalizations.of(
+                                                              dialogContext)!
+                                                          .confirmDelete),
+                                                  content: Text(AppLocalizations
+                                                          .of(dialogContext)!
+                                                      .areYouSureYouWantToDeleteThisPlayer),
+                                                  actions: [
+                                                    TextButton(
+                                                      onPressed: () {
+                                                        Navigator.pop(
+                                                            dialogContext,
+                                                            false);
+                                                      },
+                                                      child: Text(
+                                                          AppLocalizations.of(
+                                                                  dialogContext)!
+                                                              .cancelButton),
+                                                    ),
+                                                    TextButton(
+                                                      onPressed: () {
+                                                        Navigator.pop(
+                                                            dialogContext,
+                                                            true);
+                                                      },
+                                                      style:
+                                                          TextButton.styleFrom(
+                                                        foregroundColor:
+                                                            Theme.of(
+                                                                    dialogContext)
+                                                                .colorScheme
+                                                                .error,
+                                                      ),
+                                                      child: Text(
+                                                          AppLocalizations.of(
+                                                                  dialogContext)!
+                                                              .delete),
+                                                    ),
+                                                  ],
+                                                );
+                                              },
+                                            );
+
+                                            if (confirmed == true && !isSaving) {
+                                              setModalState(() {
+                                                isSaving = true;
+                                              });
+
+                                              try {
+                                                await _deletePlayer(player);
+                                                if (context.mounted) {
+                                                  setState(() {});
+                                                  Navigator.pop(context);
+                                                }
+                                              } catch (e) {
+                                                setModalState(() {
+                                                  isSaving = false;
+                                                });
+                                                if (context.mounted) {
+                                                  ScaffoldMessenger.of(context)
+                                                      .showSnackBar(
+                                                    SnackBar(
+                                                      content: Text(
+                                                          'Error deleting player: $e'),
+                                                      backgroundColor:
+                                                          Colors.red,
+                                                    ),
+                                                  );
+                                                }
+                                              }
+                                            }
+                                          },
+                                    child: Text(
+                                        AppLocalizations.of(context)!.delete,
+                                        style: TextStyle(
+                                            fontSize: 20,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .error))),
+                                GestureDetector(
                                     child: Text(
                                         AppLocalizations.of(context)!
                                             .cancelButton,
@@ -1041,6 +1213,39 @@ class _PlayersPageState extends State<PlayersPage> {
                     ])));
           });
         });
+  }
+
+  Future<void> _deletePlayer(Player player) async {
+    if (player.profileImage != null && player.profileImage!.isNotEmpty) {
+      try {
+        await FirebaseStorage.instance.refFromURL(player.profileImage!).delete();
+      } catch (_) {}
+    }
+    if (player.actionPhoto != null && player.actionPhoto!.isNotEmpty) {
+      try {
+        await FirebaseStorage.instance.refFromURL(player.actionPhoto!).delete();
+      } catch (_) {}
+    }
+    if (player.headshot != null && player.headshot!.isNotEmpty) {
+      try {
+        await FirebaseStorage.instance.refFromURL(player.headshot!).delete();
+      } catch (_) {}
+    }
+
+    final candidates = await DatabaseService.instance
+        .query('Players', orderByChild: 'id', equalTo: player.id);
+    for (final c in candidates) {
+      if (c['seasonId'] == widget.season.id) {
+        final k = c['_key']?.toString();
+        if (k != null) {
+          await DatabaseService.instance.delete('Players', key: k);
+        }
+      }
+    }
+    widget.season.players.removeWhere((p) => p.id == player.id);
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   void _createPlayer() {

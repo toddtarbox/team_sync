@@ -22,9 +22,13 @@ import 'package:team_sync/features/games/widgets/game_view.dart';
 import 'package:team_sync/features/games/widgets/scoreboard_widget.dart';
 import 'package:team_sync/core/widgets/standard_appbar.dart';
 import 'package:team_sync/features/lineup/widgets/lineup_generator.dart';
+import 'package:team_sync/core/services/event_service.dart';
+import 'package:team_sync/features/games/widgets/basketball_quick_event_bar.dart';
+import 'package:team_sync/features/games/widgets/soccer_quick_event_bar.dart';
 import 'package:team_sync/features/games/widgets/box_score_widget.dart';
 import 'package:team_sync/features/games/utils/game_action_helpers.dart';
 import 'package:team_sync/features/game_events/services/speech_event_service.dart';
+import 'package:team_sync/features/sports/services/sport_strategy.dart';
 
 /// Unified responsive game page that works for mobile, tablet, and desktop
 class GamePage extends StatefulWidget {
@@ -40,8 +44,10 @@ class GamePage extends StatefulWidget {
 
 class _GamePageState extends State<GamePage> {
   final EventEmitter _eventEmitter = EventEmitter();
+  dynamic _gameEventListener;
 
   late Game _game;
+  late GameStatus _lastGameStatus;
   Future<Season?>? _seasonFuture;
   Season? _loadedSeason;
   bool _isStatsPanelOpen = false;
@@ -54,6 +60,16 @@ class _GamePageState extends State<GamePage> {
   void initState() {
     super.initState();
     _game = widget.game;
+    _lastGameStatus = _game.gameStatus;
+
+    _gameEventListener =
+        EventService().eventEmitter.on('eventCreated', null, (event, _) {
+      if (mounted && _lastGameStatus != _game.gameStatus) {
+        setState(() {
+          _lastGameStatus = _game.gameStatus;
+        });
+      }
+    });
 
     if (widget.season == null) {
       debugPrint(
@@ -64,6 +80,12 @@ class _GamePageState extends State<GamePage> {
           'GamePage: Season provided: ${widget.season!.name} (ID: ${widget.season!.id})');
       _seasonFuture = _ensureSeasonLoaded(widget.season!);
     }
+  }
+
+  @override
+  void dispose() {
+    _gameEventListener?.cancel();
+    super.dispose();
   }
 
   Future<Season> _ensureSeasonLoaded(Season season) async {
@@ -301,9 +323,11 @@ class _GamePageState extends State<GamePage> {
     _speechCompleter = Completer<GameEvent?>();
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Listening for game event... (e.g. "Goal Todd Tarbox")'),
-        duration: Duration(seconds: 15),
+      SnackBar(
+        content: Text(SportStrategy.isBasketball
+            ? 'Listening for game event... (e.g. "3 pointer Todd Tarbox")'
+            : 'Listening for game event... (e.g. "Goal Todd Tarbox")'),
+        duration: const Duration(seconds: 15),
       ),
     );
 
@@ -558,6 +582,31 @@ class _GamePageState extends State<GamePage> {
                     ),
                   ],
                 ),
+              if (!kIsWeb)
+                if (SportStrategy.isBasketball)
+                  BasketballQuickEventBar(
+                    game: _game,
+                    season: resolvedSeason,
+                    onQuickEvent: (payload) {
+                      _eventEmitter.emit(
+                          'quickCreateBasketballEvent', null, payload);
+                    },
+                    onAdvancePeriod: () {
+                      _eventEmitter.emit('advanceGame');
+                    },
+                  )
+                else
+                  SoccerQuickEventBar(
+                    game: _game,
+                    season: resolvedSeason,
+                    onQuickEvent: (payload) {
+                      _eventEmitter.emit(
+                          'quickCreateSoccerEvent', null, payload);
+                    },
+                    onAdvancePeriod: () {
+                      _eventEmitter.emit('advanceGame');
+                    },
+                  ),
               // Responsive layout
               Expanded(
                 child: NotificationListener<ScrollNotification>(
@@ -891,16 +940,17 @@ class _GamePageState extends State<GamePage> {
                                   });
                                 },
                               ),
-                              RadioListTile(
-                                title: Text(loc.finalPKsText),
-                                value: 11,
-                                groupValue: status,
-                                onChanged: (i) {
-                                  setState(() {
-                                    status = i;
-                                  });
-                                },
-                              ),
+                              if (!SportStrategy.isBasketball)
+                                RadioListTile(
+                                  title: Text(loc.finalPKsText),
+                                  value: 11,
+                                  groupValue: status,
+                                  onChanged: (i) {
+                                    setState(() {
+                                      status = i;
+                                    });
+                                  },
+                                ),
                             ],
                           ),
                           actions: [
@@ -1034,7 +1084,7 @@ class _GamePageState extends State<GamePage> {
             PopupMenuItem<String>(
               value: 'lineup',
               child: ListTile(
-                leading: const Icon(Icons.sports_soccer),
+                leading: Icon(SportStrategy.current.sportIcon),
                 title: const Text('Generate Lineup'),
                 contentPadding: EdgeInsets.zero,
               ),

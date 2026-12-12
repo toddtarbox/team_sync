@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:csv/csv.dart';
 import 'package:flutter/foundation.dart';
 import 'package:team_sync/features/data_import/models/import_models.dart';
+import 'package:team_sync/features/sports/services/sport_strategy.dart';
 
 class CsvTemplateService {
   /// Get template for specific entity type
@@ -124,6 +125,44 @@ class CsvTemplateService {
   }
 
   CsvTemplate _getGameTemplate() {
+    if (SportStrategy.isBasketball) {
+      return const CsvTemplate(
+        entityType: 'Game',
+        requiredColumns: ['seasonId', 'homeTeamId', 'awayTeamId', 'date'],
+        optionalColumns: [
+          'homeTeamScore',
+          'awayTeamScore',
+          'gameStatus',
+          'description',
+          'gameLinks'
+        ],
+        columnDescriptions: {
+          'seasonId': 'Season ID (required)',
+          'homeTeamId': 'Home team ID (required)',
+          'awayTeamId': 'Away team ID (required)',
+          'date':
+              'Game date in ISO8601 format: YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS (required)',
+          'homeTeamScore': 'Home team final score',
+          'awayTeamScore': 'Away team final score',
+          'gameStatus':
+              'Game status: 0=Not Started, 1=1st Quarter, 3=2nd Quarter, 4=Halftime, 5=3rd Quarter, 7=4th Quarter, 8=Overtime, 9=Final',
+          'description': 'Game description or notes',
+          'gameLinks': 'URLs to game highlights or stats',
+        },
+        exampleValues: {
+          'seasonId': '1',
+          'homeTeamId': '1',
+          'awayTeamId': '2',
+          'date': '2024-11-25T14:00:00',
+          'homeTeamScore': '68',
+          'awayTeamScore': '64',
+          'gameStatus': '9',
+          'description': 'Championship Game',
+          'gameLinks': 'https://example.com/highlights',
+        },
+      );
+    }
+
     return const CsvTemplate(
       entityType: 'Game',
       requiredColumns: ['seasonId', 'homeTeamId', 'awayTeamId', 'date'],
@@ -162,6 +201,47 @@ class CsvTemplateService {
   }
 
   CsvTemplate _getGameEventTemplate() {
+    if (SportStrategy.isBasketball) {
+      return const CsvTemplate(
+        entityType: 'GameEvent',
+        requiredColumns: [
+          'gameId',
+          'teamId',
+          'seasonId',
+          'eventType',
+          'eventMinute',
+          'eventPeriod',
+          'eventData'
+        ],
+        optionalColumns: ['playerId', 'eventUrls'],
+        columnDescriptions: {
+          'gameId': 'Game ID (required)',
+          'teamId': 'Team ID (required)',
+          'seasonId': 'Season ID (required)',
+          'playerId': 'Player ID (optional, depends on event type)',
+          'eventType':
+              'Event type: Point, Miss, Rebound, Assist, Steal, Block, Turnover, Foul, Period (required)',
+          'eventMinute': 'Minute of event, or -1 if not tracked (required)',
+          'eventPeriod':
+              'Period: 1=1st Quarter, 3=2nd Quarter, 5=3rd Quarter, 7=4th Quarter, 8=Overtime (required)',
+          'eventData':
+              'Event-specific data: Point/Miss (1=FT, 2=2PT, 3=3PT), Rebound (2=Offensive, 3=Defensive), others=0 (required)',
+          'eventUrls': 'URLs to event video/images',
+        },
+        exampleValues: {
+          'gameId': '1',
+          'teamId': '1',
+          'seasonId': '1',
+          'playerId': '10',
+          'eventType': 'Point',
+          'eventMinute': '-1',
+          'eventPeriod': '1',
+          'eventData': '3',
+          'eventUrls': 'https://example.com/highlight.mp4',
+        },
+      );
+    }
+
     return const CsvTemplate(
       entityType: 'GameEvent',
       requiredColumns: [
