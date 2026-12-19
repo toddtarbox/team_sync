@@ -1,27 +1,27 @@
 import 'dart:async';
-import 'package:flutter/services.dart';
-import 'package:showcaseview/showcaseview.dart';
-import 'package:image_picker_android/image_picker_android.dart';
-import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_web_plugins/url_strategy.dart';
+import 'package:image_picker_android/image_picker_android.dart';
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:provider/provider.dart';
 import 'package:responsive_framework/responsive_framework.dart';
-import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:showcaseview/showcaseview.dart';
 import 'package:team_sync/app_config.dart';
-import 'package:team_sync/router.dart';
 import 'package:team_sync/core/services/auth_service.dart';
-import 'package:team_sync/features/database_sharing/services/database_sharing_service.dart';
 import 'package:team_sync/core/services/locale_notifier.dart';
 import 'package:team_sync/core/services/subscription_service.dart';
 import 'package:team_sync/core/widgets/app_update_banner_shell.dart';
+import 'package:team_sync/features/database_sharing/services/database_sharing_service.dart';
 import 'package:team_sync/features/sports/services/sport_strategy.dart';
 import 'package:team_sync/l10n/app_localizations.dart';
+import 'package:team_sync/router.dart';
 
 Future<void> mainCommon(
     SportStrategy strategy, FirebaseOptions Function() optionsBuilder) async {
@@ -37,8 +37,25 @@ Future<void> mainCommon(
   await _initializeApp(optionsBuilder);
 }
 
+void _configureGlobalErrorHandlers() {
+  FlutterError.onError = (FlutterErrorDetails details) {
+    FlutterError.presentError(details);
+    debugPrint('FlutterError: ${details.exceptionAsString()}');
+    // Once firebase_crashlytics is configured on native targets:
+    // FirebaseCrashlytics.instance.recordFlutterFatalError(details);
+  };
+
+  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+    debugPrint('Uncaught platform error: $error\n$stack');
+    // Once firebase_crashlytics is configured on native targets:
+    // FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+    return true;
+  };
+}
+
 Future<void> _initializeApp(FirebaseOptions Function() optionsBuilder) async {
   WidgetsFlutterBinding.ensureInitialized();
+  _configureGlobalErrorHandlers();
 
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
     final ImagePickerPlatform imagePickerImplementation =
@@ -67,8 +84,6 @@ Future<void> _initializeApp(FirebaseOptions Function() optionsBuilder) async {
       } else {
         rethrow;
       }
-    } catch (e) {
-      rethrow;
     }
   }
 
@@ -84,21 +99,23 @@ Future<void> _initializeApp(FirebaseOptions Function() optionsBuilder) async {
     debugPrint('Could not enable RTDB persistence: $e');
   }
 
-  await SubscriptionService.instance.initialize();
+  // Run independent startup tasks in parallel to reduce time to first frame.
+  await Future.wait([
+    SubscriptionService.instance.initialize(),
+    if (kIsWeb) AuthService.instance.ensureAnonymousSignIn(),
+  ]);
 
-  if (kIsWeb) {
-    await AuthService.instance.ensureAnonymousSignIn();
-  }
-
-  // Register user in lookup table if already signed in
+  // Register user in lookup table in the background so it does not block first frame.
   if (!kIsWeb) {
-    try {
-      final currentUser = FirebaseAuth.instance.currentUser;
-      if (currentUser != null && currentUser.email != null) {
-        await DatabaseSharingService.instance.registerUserInLookup();
-      }
-    } catch (e) {
-      debugPrint('Failed to register user in lookup: $e');
+    final currentUser = FirebaseAuth.instance.currentUser;
+    if (currentUser != null && currentUser.email != null) {
+      unawaited(
+        DatabaseSharingService.instance
+            .registerUserInLookup()
+            .catchError((Object e) {
+          debugPrint('Failed to register user in lookup: $e');
+        }),
+      );
     }
   }
 
@@ -118,32 +135,42 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return Consumer2<ThemeNotifier, LocaleNotifier>(
       builder: (context, themeNotifier, localeNotifier, child) {
+        final lightColorScheme = ColorScheme.fromSeed(
+          seedColor: SportStrategy.current.primaryColor,
+        );
+        final darkColorScheme = ColorScheme.fromSeed(
+          seedColor: SportStrategy.current.primaryColor,
+          brightness: Brightness.dark,
+        );
+
         return MaterialApp.router(
-          key: ValueKey(localeNotifier.locale?.languageCode ?? 'system'),
           title: SportStrategy.current.appTitle,
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
-            colorScheme: ColorScheme.fromSeed(
-                seedColor: SportStrategy.current.primaryColor),
+            colorScheme: lightColorScheme,
             useMaterial3: true,
             appBarTheme: AppBarTheme(
-              iconTheme:
-                  IconThemeData(color: SportStrategy.current.primaryColor),
-              actionsIconTheme:
-                  IconThemeData(color: SportStrategy.current.primaryColor),
+              iconTheme: IconThemeData(color: lightColorScheme.primary),
+              actionsIconTheme: IconThemeData(color: lightColorScheme.primary),
               titleTextStyle: TextStyle(
-                color: SportStrategy.current.primaryColor,
+                color: lightColorScheme.primary,
                 fontSize: 20,
                 fontWeight: FontWeight.w500,
               ),
             ),
           ),
           darkTheme: ThemeData(
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: SportStrategy.current.primaryColor,
-              brightness: Brightness.dark,
-            ),
+            colorScheme: darkColorScheme,
             useMaterial3: true,
+            appBarTheme: AppBarTheme(
+              iconTheme: IconThemeData(color: darkColorScheme.primary),
+              actionsIconTheme: IconThemeData(color: darkColorScheme.primary),
+              titleTextStyle: TextStyle(
+                color: darkColorScheme.primary,
+                fontSize: 20,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
           ),
           themeMode: themeNotifier.themeMode,
           locale: localeNotifier.locale,
@@ -155,12 +182,11 @@ class MyApp extends StatelessWidget {
               child: ShowCaseWidget(
                 builder: (context) => ResponsiveBreakpoints.builder(
                   child: AppUpdateBannerShell(child: child!),
-                  breakpoints: [
-                    const Breakpoint(start: 0, end: 450, name: MOBILE),
-                    const Breakpoint(start: 451, end: 800, name: TABLET),
-                    const Breakpoint(start: 801, end: 1920, name: DESKTOP),
-                    const Breakpoint(
-                        start: 1921, end: double.infinity, name: '4K'),
+                  breakpoints: const [
+                    Breakpoint(start: 0, end: 450, name: MOBILE),
+                    Breakpoint(start: 451, end: 800, name: TABLET),
+                    Breakpoint(start: 801, end: 1920, name: DESKTOP),
+                    Breakpoint(start: 1921, end: double.infinity, name: '4K'),
                   ],
                 ),
               ),
@@ -181,7 +207,7 @@ class ThemeNotifier extends ChangeNotifier {
   bool get isAutoMode => _isAutoMode;
 
   ThemeNotifier() {
-    _loadPreferences();
+    unawaited(_loadPreferences());
   }
 
   @override
@@ -201,8 +227,7 @@ class ThemeNotifier extends ChangeNotifier {
   }
 
   void _startTimer() {
-    _timer?.cancel(); // Cancel any existing timer
-    // Update theme immediately and then every minute
+    _timer?.cancel();
     _updateThemeForAutoMode();
     _timer = Timer.periodic(
         const Duration(minutes: 1), (_) => _updateThemeForAutoMode());
@@ -215,8 +240,14 @@ class ThemeNotifier extends ChangeNotifier {
 
   Future<void> _loadPreferences() async {
     final prefs = await SharedPreferences.getInstance();
-    _themeMode =
-        ThemeMode.values[prefs.getInt('themeMode') ?? ThemeMode.system.index];
+    final savedIndex = prefs.getInt('themeMode');
+    if (savedIndex != null &&
+        savedIndex >= 0 &&
+        savedIndex < ThemeMode.values.length) {
+      _themeMode = ThemeMode.values[savedIndex];
+    } else {
+      _themeMode = ThemeMode.system;
+    }
     _isAutoMode = prefs.getBool('isAutoMode') ?? false;
 
     if (_isAutoMode) {
@@ -237,7 +268,7 @@ class ThemeNotifier extends ChangeNotifier {
 
     _themeMode = mode;
     notifyListeners();
-    _savePreferences();
+    unawaited(_savePreferences());
   }
 
   void setAutoMode(bool isAuto) {
@@ -248,7 +279,7 @@ class ThemeNotifier extends ChangeNotifier {
       _stopTimer();
     }
     notifyListeners();
-    _savePreferences();
+    unawaited(_savePreferences());
   }
 }
 
@@ -261,22 +292,27 @@ class OrientationLocker extends StatefulWidget {
 }
 
 class _OrientationLockerState extends State<OrientationLocker> {
+  bool? _lastIsCompact;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!kIsWeb) {
-      final shortestSide = MediaQuery.sizeOf(context).shortestSide;
-      if (shortestSide < 600) {
-        SystemChrome.setPreferredOrientations([
+      final isCompact = MediaQuery.sizeOf(context).shortestSide < 600;
+      if (_lastIsCompact == isCompact) return;
+      _lastIsCompact = isCompact;
+
+      if (isCompact) {
+        unawaited(SystemChrome.setPreferredOrientations([
           DeviceOrientation.portraitUp,
-        ]);
+        ]));
       } else {
-        SystemChrome.setPreferredOrientations([
+        unawaited(SystemChrome.setPreferredOrientations([
           DeviceOrientation.portraitUp,
           DeviceOrientation.portraitDown,
           DeviceOrientation.landscapeLeft,
           DeviceOrientation.landscapeRight,
-        ]);
+        ]));
       }
     }
   }

@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const {onCall, HttpsError} = require('firebase-functions/v2/https');
 const {setGlobalOptions} = require('firebase-functions/v2');
 const {onValueWritten} = require('firebase-functions/v2/database');
@@ -10,6 +11,160 @@ setGlobalOptions({
 });
 
 admin.initializeApp();
+
+// Set ENFORCE_APP_CHECK=true in Functions environment once App Check is registered
+// and active on your web/iOS/Android clients.
+const ENFORCE_APP_CHECK = process.env.ENFORCE_APP_CHECK === 'true';
+
+const DATABASE_PATH_REGEX = /^subscriptionIds\/([^/]+)\/databases\/([^/]+)$/;
+const PIN_MAX_FAILED_ATTEMPTS = 5;
+const PIN_LOCKOUT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const SCRYPT_KEY_LENGTH = 32;
+const HASH_PREFIX = 'scrypt$';
+
+/**
+ * Validate client-supplied databasePath and confirm the database is publicly shared.
+ * Prevents arbitrary RTDB path access via the Admin SDK.
+ */
+async function validateSharedDatabasePath(db, databasePath) {
+  if (typeof databasePath !== 'string') {
+    throw new HttpsError('invalid-argument', 'Invalid databasePath');
+  }
+  const match = DATABASE_PATH_REGEX.exec(databasePath);
+  if (!match) {
+    throw new HttpsError(
+      'invalid-argument',
+      'databasePath must match subscriptionIds/{uid}/databases/{dbKey}'
+    );
+  }
+  const [, uid, dbKey] = match;
+  const shareSnap = await db.ref(`${databasePath}/publicShareId`).once('value');
+  if (!shareSnap.exists() || !shareSnap.val()) {
+    throw new HttpsError(
+      'permission-denied',
+      'Database is not enabled for public sharing'
+    );
+  }
+  return { uid, dbKey };
+}
+
+/**
+ * Generate a cryptographically secure numeric PIN (4 digits to match existing UI;
+ * consider increasing to 6 digits in a coordinated client/server update).
+ */
+function generateNewPin() {
+  return crypto.randomInt(1000, 10000).toString();
+}
+
+/**
+ * Hash a PIN with a random per-record salt using scrypt.
+ * Format: scrypt$<hexSalt>$<hexDerivedKey>
+ */
+function hashPin(pin) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(pin), salt, SCRYPT_KEY_LENGTH).toString('hex');
+  return `${HASH_PREFIX}${salt}$${derived}`;
+}
+
+/**
+ * Constant-time PIN verification supporting both scrypt-hashed PINs and
+ * legacy plaintext PINs during migration.
+ */
+function verifyPin(providedPin, storedPinValue) {
+  const provided = String(providedPin || '');
+  const stored = String(storedPinValue || '');
+
+  if (!provided || !stored) {
+    return false;
+  }
+
+  if (stored.startsWith(HASH_PREFIX)) {
+    const parts = stored.split('$');
+    if (parts.length !== 3) return false;
+    const [, salt, storedHex] = parts;
+    const derived = crypto.scryptSync(provided, salt, SCRYPT_KEY_LENGTH);
+    const storedBuf = Buffer.from(storedHex, 'hex');
+    if (derived.length !== storedBuf.length) return false;
+    return crypto.timingSafeEqual(derived, storedBuf);
+  }
+
+  // Legacy plaintext comparison in constant time.
+  // Run a one-time migration script to hash all existing editPin values.
+  const providedBuf = Buffer.from(provided, 'utf8');
+  const storedBuf = Buffer.from(stored, 'utf8');
+  if (providedBuf.length !== storedBuf.length) return false;
+  return crypto.timingSafeEqual(providedBuf, storedBuf);
+}
+
+/**
+ * Locate the player record and RTDB key in a single query.
+ */
+async function findPlayerRecord(db, databasePath, playerId, seasonId) {
+  const playersRef = db.ref(`${databasePath}/Players`);
+  const snapshot = await playersRef.orderByChild('id').equalTo(playerId).once('value');
+
+  if (!snapshot.exists()) {
+    throw new HttpsError('not-found', 'Player not found');
+  }
+
+  let playerData = null;
+  let playerKey = null;
+
+  snapshot.forEach((child) => {
+    const data = child.val();
+    if (data && data.seasonId === seasonId) {
+      playerData = data;
+      playerKey = child.key;
+      return true; // stop iteration
+    }
+    return false;
+  });
+
+  if (!playerData || !playerKey) {
+    throw new HttpsError('not-found', 'Player not found for this season');
+  }
+
+  return { playerData, playerKey };
+}
+
+/**
+ * Enforce per-player PIN attempt throttling under subscriptionIds/{uid}/_security
+ * (which is denied for all client reads/writes in RTDB rules).
+ */
+async function verifyPinWithRateLimit(db, uid, dbKey, playerKey, providedPin, storedPin) {
+  const attemptRef = db.ref(`subscriptionIds/${uid}/_security/pinAttempts/${dbKey}/${playerKey}`);
+  const now = Date.now();
+
+  const attemptSnap = await attemptRef.once('value');
+  const attemptData = attemptSnap.val() || {};
+  const lockedUntil = Number(attemptData.lockedUntil || 0);
+
+  if (lockedUntil > now) {
+    throw new HttpsError(
+      'resource-exhausted',
+      'Too many failed PIN attempts. Please try again later.'
+    );
+  }
+
+  const isValid = verifyPin(providedPin, storedPin);
+  if (!isValid) {
+    const windowStart = Number(attemptData.windowStart || 0);
+    const inWindow = now - windowStart < PIN_LOCKOUT_WINDOW_MS;
+    const failedCount = inWindow ? Number(attemptData.failedCount || 0) + 1 : 1;
+    const update = {
+      failedCount,
+      windowStart: inWindow ? windowStart : now,
+      lockedUntil: failedCount >= PIN_MAX_FAILED_ATTEMPTS ? now + PIN_LOCKOUT_WINDOW_MS : 0,
+    };
+    await attemptRef.set(update);
+    throw new HttpsError('permission-denied', 'Invalid PIN');
+  }
+
+  // Clear failure counter on successful verification
+  if (attemptSnap.exists()) {
+    await attemptRef.remove();
+  }
+}
 
 // Convert v1 database trigger to v2
 exports.onDatabasePublicShareIdChange = onValueWritten(
@@ -68,8 +223,8 @@ exports.onDatabaseRowWrite = onValueWritten(
 
 // HTTP callable function to update player profile with PIN authentication
 // This allows unauthenticated web users to update their own profiles
-exports.updatePlayerWithPin = onCall(async (request) => {
-  const { databasePath, playerId, seasonId, pin, updates, table, operation } = request.data;
+exports.updatePlayerWithPin = onCall({ enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
+  const { databasePath, playerId, seasonId, pin, updates, table, operation } = request.data || {};
 
   // Validate required fields
   if (!databasePath || !playerId || !seasonId || !pin) {
@@ -94,55 +249,29 @@ exports.updatePlayerWithPin = onCall(async (request) => {
   const db = admin.database();
 
   try {
-    // Find the player record to validate PIN
-    const playersRef = db.ref(`${databasePath}/Players`);
-    const snapshot = await playersRef.orderByChild('id').equalTo(playerId).once('value');
-
-    if (!snapshot.exists()) {
-      throw new HttpsError('not-found', 'Player not found');
-    }
-
-    // Find the specific player for this season
-    let playerData = null;
-
-    snapshot.forEach((child) => {
-      const data = child.val();
-      if (data.seasonId === seasonId) {
-        playerData = data;
-        return true; // stop iteration
-      }
-    });
-
-    if (!playerData) {
-      throw new HttpsError('not-found', 'Player not found for this season');
-    }
-
-    // Validate PIN (compare as strings to handle type mismatches)
-    const storedPin = String(playerData.editPin || '');
-    const providedPin = String(pin || '');
-
-    if (storedPin !== providedPin) {
-      throw new HttpsError('permission-denied', 'Invalid PIN');
-    }
+    const { uid, dbKey } = await validateSharedDatabasePath(db, databasePath);
+    const { playerData, playerKey } = await findPlayerRecord(db, databasePath, playerId, seasonId);
+    await verifyPinWithRateLimit(db, uid, dbKey, playerKey, pin, playerData.editPin);
 
     // PIN is valid - now handle the specific table operation
     if (targetTable === 'Players' && updates) {
-      // Original player profile update logic
-      const playerKey = await findPlayerKey(db, databasePath, playerId, seasonId);
-
       // Whitelist allowed fields for Players table
       const allowedFields = ['profileImage', 'actionPhoto', 'headshot', 'firstName', 'lastName', 'number', 'editPin'];
       const sanitizedUpdates = {};
 
       for (const field of allowedFields) {
-        if (updates.hasOwnProperty(field)) {
+        if (Object.prototype.hasOwnProperty.call(updates, field)) {
           sanitizedUpdates[field] = updates[field];
         }
       }
 
-      // Prevent removal of PIN - allow setting new PIN but not removing it
-      if (sanitizedUpdates.hasOwnProperty('editPin') && !sanitizedUpdates.editPin) {
-        delete sanitizedUpdates.editPin; // Don't update if trying to clear
+      // Prevent removal of PIN and hash any newly set PIN
+      if (Object.prototype.hasOwnProperty.call(sanitizedUpdates, 'editPin')) {
+        if (!sanitizedUpdates.editPin) {
+          delete sanitizedUpdates.editPin;
+        } else {
+          sanitizedUpdates.editPin = hashPin(sanitizedUpdates.editPin);
+        }
       }
 
       await db.ref(`${databasePath}/Players/${playerKey}`).update(sanitizedUpdates);
@@ -150,20 +279,26 @@ exports.updatePlayerWithPin = onCall(async (request) => {
       return { success: true, message: 'Player profile updated successfully' };
 
     } else if (targetTable === 'PlayerAwards') {
-      // Handle PlayerAwards - insert, update, or delete
       const { id, title, description, imageUrl } = updates || {};
 
       if (!id) {
         throw new HttpsError('invalid-argument', 'Award requires id');
       }
 
-      // Handle delete operation
+      const awardRef = db.ref(`${databasePath}/PlayerAwards/${id}`);
+      const existingSnap = await awardRef.once('value');
+      if (existingSnap.exists()) {
+        const existing = existingSnap.val();
+        if (existing && String(existing.playerId) !== String(playerId)) {
+          throw new HttpsError('permission-denied', 'Cannot modify another player\'s award');
+        }
+      }
+
       if (operation === 'delete') {
-        await db.ref(`${databasePath}/PlayerAwards/${id}`).remove();
+        await awardRef.remove();
         return { success: true, message: 'Player award deleted successfully' };
       }
 
-      // Handle save operation (insert or update)
       if (!title) {
         throw new HttpsError('invalid-argument', 'Award requires title');
       }
@@ -177,26 +312,31 @@ exports.updatePlayerWithPin = onCall(async (request) => {
         imageUrl: imageUrl || null,
       };
 
-      // Use the award ID as the key
-      await db.ref(`${databasePath}/PlayerAwards/${id}`).set(awardData);
+      await awardRef.set(awardData);
 
       return { success: true, message: 'Player award saved successfully' };
 
     } else if (targetTable === 'PlayerHighlights') {
-      // Handle PlayerHighlights - insert, update, or delete
       const { id, title, description, videoUrl, date } = updates || {};
 
       if (!id) {
         throw new HttpsError('invalid-argument', 'Highlight requires id');
       }
 
-      // Handle delete operation
+      const highlightRef = db.ref(`${databasePath}/PlayerHighlights/${id}`);
+      const existingSnap = await highlightRef.once('value');
+      if (existingSnap.exists()) {
+        const existing = existingSnap.val();
+        if (existing && String(existing.playerId) !== String(playerId)) {
+          throw new HttpsError('permission-denied', 'Cannot modify another player\'s highlight');
+        }
+      }
+
       if (operation === 'delete') {
-        await db.ref(`${databasePath}/PlayerHighlights/${id}`).remove();
+        await highlightRef.remove();
         return { success: true, message: 'Player highlight deleted successfully' };
       }
 
-      // Handle save operation (insert or update)
       if (!title || !videoUrl) {
         throw new HttpsError('invalid-argument', 'Highlight requires title and videoUrl');
       }
@@ -204,11 +344,9 @@ exports.updatePlayerWithPin = onCall(async (request) => {
       // Convert date to ISO8601 string for consistency with mobile saves
       let dateString;
       if (date) {
-        // If date is provided as milliseconds, convert to ISO string
         if (typeof date === 'number') {
           dateString = new Date(date).toISOString();
         } else if (typeof date === 'string') {
-          // Already a string, keep it
           dateString = date;
         } else {
           dateString = new Date().toISOString();
@@ -226,8 +364,7 @@ exports.updatePlayerWithPin = onCall(async (request) => {
         date: dateString,
       };
 
-      // Use the highlight ID as the key
-      await db.ref(`${databasePath}/PlayerHighlights/${id}`).set(highlightData);
+      await highlightRef.set(highlightData);
 
       return { success: true, message: 'Player highlight saved successfully' };
     }
@@ -235,54 +372,21 @@ exports.updatePlayerWithPin = onCall(async (request) => {
     throw new HttpsError('invalid-argument', 'Invalid operation');
 
   } catch (error) {
-    console.error('Error updating with PIN:', error);
+    console.error('Error updating with PIN:', error.code || error.name);
 
-    // Re-throw HttpsError
     if (error instanceof HttpsError) {
       throw error;
     }
 
-    // Wrap other errors
-    throw new HttpsError(
-      'internal',
-      'Failed to update',
-      error.message
-    );
+    throw new HttpsError('internal', 'Failed to update');
   }
 });
 
-// Helper function to find player key
-async function findPlayerKey(db, databasePath, playerId, seasonId) {
-  const playersRef = db.ref(`${databasePath}/Players`);
-  const snapshot = await playersRef.orderByChild('id').equalTo(playerId).once('value');
-
-  let playerKey = null;
-  snapshot.forEach((child) => {
-    const data = child.val();
-    if (data.seasonId === seasonId) {
-      playerKey = child.key;
-      return true;
-    }
-  });
-
-  if (!playerKey) {
-    throw new HttpsError('not-found', 'Player key not found');
-  }
-
-  return playerKey;
-}
-
-// Helper function to generate a new 4-digit PIN
-function generateNewPin() {
-  return Math.floor(1000 + Math.random() * 9000).toString();
-}
-
 // Validate a player's PIN (web only)
 // This allows web users to authenticate without exposing the PIN to the client
-exports.validatePlayerPin = onCall(async (request) => {
-  const { databasePath, playerId, seasonId, pin } = request.data;
+exports.validatePlayerPin = onCall({ enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
+  const { databasePath, playerId, seasonId, pin } = request.data || {};
 
-  // Validate required fields
   if (!databasePath || !playerId || !seasonId || !pin) {
     throw new HttpsError(
       'invalid-argument',
@@ -293,81 +397,28 @@ exports.validatePlayerPin = onCall(async (request) => {
   const db = admin.database();
 
   try {
-    // Find the player record to validate PIN
-    const playersRef = db.ref(`${databasePath}/Players`);
-    const snapshot = await playersRef.orderByChild('id').equalTo(playerId).once('value');
+    const { uid, dbKey } = await validateSharedDatabasePath(db, databasePath);
+    const { playerData, playerKey } = await findPlayerRecord(db, databasePath, playerId, seasonId);
+    await verifyPinWithRateLimit(db, uid, dbKey, playerKey, pin, playerData.editPin);
 
-    if (!snapshot.exists()) {
-      throw new HttpsError('not-found', 'Player not found');
-    }
-
-    // Find the specific player for this season
-    let playerData = null;
-
-    snapshot.forEach((child) => {
-      const data = child.val();
-      if (data.seasonId === seasonId) {
-        playerData = data;
-        return true; // stop iteration
-      }
-    });
-
-    if (!playerData) {
-      throw new HttpsError('not-found', 'Player not found for this season');
-    }
-
-    // Validate PIN (compare as strings to handle type mismatches)
-    const storedPin = String(playerData.editPin || '');
-    const providedPin = String(pin || '');
-
-    console.log('PIN Validation Debug:', {
-      playerId,
-      seasonId,
-      storedPin: storedPin ? '****' : '(empty)',
-      storedPinLength: storedPin.length,
-      providedPin: providedPin ? '****' : '(empty)',
-      providedPinLength: providedPin.length,
-      storedPinType: typeof playerData.editPin,
-      providedPinType: typeof pin,
-      rawStoredPin: playerData.editPin,
-      rawProvidedPin: pin,
-    });
-
-    if (storedPin !== providedPin) {
-      console.error('PIN mismatch:', {
-        stored: storedPin,
-        provided: providedPin,
-        match: storedPin === providedPin
-      });
-      throw new HttpsError('permission-denied', 'Invalid PIN');
-    }
-
-    // PIN is valid
     return { success: true, valid: true };
 
   } catch (error) {
-    console.error('Error validating PIN:', error);
+    console.error('Error validating PIN:', error.code || error.name);
 
-    // Re-throw HttpsError
     if (error instanceof HttpsError) {
       throw error;
     }
 
-    // Wrap other errors
-    throw new HttpsError(
-      'internal',
-      'Failed to validate PIN',
-      error.message
-    );
+    throw new HttpsError('internal', 'Failed to validate PIN');
   }
 });
 
 // HTTP callable function to regenerate PIN when user exits edit mode
 // This ensures PIN is single-session only
-exports.regeneratePlayerPin = onCall(async (request) => {
-  const { databasePath, playerId, seasonId, currentPin } = request.data;
+exports.regeneratePlayerPin = onCall({ enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
+  const { databasePath, playerId, seasonId, currentPin } = request.data || {};
 
-  // Validate required fields
   if (!databasePath || !playerId || !seasonId || !currentPin) {
     throw new HttpsError(
       'invalid-argument',
@@ -378,62 +429,27 @@ exports.regeneratePlayerPin = onCall(async (request) => {
   const db = admin.database();
 
   try {
-    // Find the player record to validate current PIN
-    const playersRef = db.ref(`${databasePath}/Players`);
-    const snapshot = await playersRef.orderByChild('id').equalTo(playerId).once('value');
+    const { uid, dbKey } = await validateSharedDatabasePath(db, databasePath);
+    const { playerData, playerKey } = await findPlayerRecord(db, databasePath, playerId, seasonId);
+    await verifyPinWithRateLimit(db, uid, dbKey, playerKey, currentPin, playerData.editPin);
 
-    if (!snapshot.exists()) {
-      throw new HttpsError('not-found', 'Player not found');
-    }
-
-    // Find the specific player for this season
-    let playerData = null;
-    let playerKey = null;
-
-    snapshot.forEach((child) => {
-      const data = child.val();
-      if (data.seasonId === seasonId) {
-        playerData = data;
-        playerKey = child.key;
-        return true; // stop iteration
-      }
-    });
-
-    if (!playerData || !playerKey) {
-      throw new HttpsError('not-found', 'Player not found for this season');
-    }
-
-    // Validate current PIN (compare as strings to handle type mismatches)
-    const storedPin = String(playerData.editPin || '');
-    const providedPin = String(currentPin || '');
-
-    if (storedPin !== providedPin) {
-      throw new HttpsError('permission-denied', 'Invalid PIN');
-    }
-
-    // Generate new PIN
+    // Generate new PIN with CSPRNG and store only its scrypt hash
     const newPin = generateNewPin();
+    const hashedPin = hashPin(newPin);
 
-    // Update the PIN in the database
-    await db.ref(`${databasePath}/Players/${playerKey}`).update({ editPin: newPin });
+    await db.ref(`${databasePath}/Players/${playerKey}`).update({ editPin: hashedPin });
 
-    console.log(`PIN regenerated for player ${playerId}. New PIN: ${newPin}`);
+    console.log(`PIN regenerated for player ${playerId}`);
 
-    return { success: true, newPin: newPin };
+    return { success: true, newPin };
 
   } catch (error) {
-    console.error('Error regenerating PIN:', error);
+    console.error('Error regenerating PIN:', error.code || error.name);
 
-    // Re-throw HttpsError
     if (error instanceof HttpsError) {
       throw error;
     }
 
-    // Wrap other errors
-    throw new HttpsError(
-      'internal',
-      'Failed to regenerate PIN',
-      error.message
-    );
+    throw new HttpsError('internal', 'Failed to regenerate PIN');
   }
 });
