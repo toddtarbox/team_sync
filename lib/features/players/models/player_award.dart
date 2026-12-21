@@ -25,13 +25,13 @@ class PlayerAward {
 
   factory PlayerAward.fromMap(Map<String, dynamic> map) {
     return PlayerAward(
-      id: map['id'],
-      playerId: map['playerId'],
-      seasonId: map['seasonId'],
-      title: map['title'],
-      description: map['description'],
-      imageUrl: map['imageUrl'],
-      url: map['url'],
+      id: map['id'] as int,
+      playerId: map['playerId'] as int,
+      seasonId: map['seasonId'] as int,
+      title: map['title'] as String,
+      description: map['description'] as String?,
+      imageUrl: map['imageUrl'] as String?,
+      url: map['url'] as String?,
     );
   }
 

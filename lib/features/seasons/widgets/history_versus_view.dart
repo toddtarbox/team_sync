@@ -1791,7 +1791,7 @@ class _HistoryVersusViewState extends State<HistoryVersusView> {
     games.sort((a, b) => b.date.compareTo(a.date));
 
     // Show a temp progress dialog
-    showDialog(
+    showDialog<void>(
       barrierDismissible: false,
       context: context,
       builder: (context) {
@@ -1844,7 +1844,7 @@ class _HistoryVersusViewState extends State<HistoryVersusView> {
 
     if (!context.mounted) return;
 
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(

@@ -68,7 +68,7 @@ class _PlayerMergerToolLauncherState extends State<PlayerMergerToolLauncher> {
 
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (context) => PlayerMergerTool(team: _selectedTeam!),
       ),
     );

@@ -346,7 +346,7 @@ class GameStatsDisplay extends StatelessWidget {
           Navigator.pop(context); // Close the stats dialog first
 
           final loc = AppLocalizations.of(context)!;
-          showDialog(
+          showDialog<void>(
             context: context,
             builder: (BuildContext context) {
               return AlertDialog(

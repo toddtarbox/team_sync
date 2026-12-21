@@ -11,7 +11,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   Future<void> wait(WidgetTester tester, int seconds) async {
-    await Future.delayed(
+    await Future<void>.delayed(
         Duration(milliseconds: (seconds * 1000 / playbackSpeed).toInt()));
     await tester.pumpAndSettle();
   }
@@ -289,7 +289,7 @@ extension WidgetTesterExtensions on WidgetTester {
 
     // Push a dark overlay page
     navigator.push(
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (context) => Scaffold(
           backgroundColor: Colors.black.withOpacity(0.85),
           body: Center(
@@ -315,7 +315,7 @@ extension WidgetTesterExtensions on WidgetTester {
 
     // Hold the message
     duration ??= Duration(milliseconds: (3000 / playbackSpeed).toInt());
-    await Future.delayed(duration);
+    await Future<void>.delayed(duration);
 
     // Pop the page
     navigator.pop();
@@ -331,7 +331,7 @@ extension WidgetTesterExtensions on WidgetTester {
     if (waitAfter > 0) {
       final waitDuration =
           Duration(milliseconds: (waitAfter / playbackSpeed).toInt());
-      await Future.delayed(waitDuration);
+      await Future<void>.delayed(waitDuration);
       await pumpAndSettle();
     }
   }
@@ -370,7 +370,7 @@ extension WidgetTesterExtensions on WidgetTester {
 
     await pumpAndSettle();
     if (waitAfter > 0) {
-      await Future.delayed(Duration(seconds: waitAfter));
+      await Future<void>.delayed(Duration(seconds: waitAfter));
       await pumpAndSettle();
     }
   }
@@ -413,7 +413,7 @@ extension WidgetTesterExtensions on WidgetTester {
 
     // Push a transparent overlay page
     navigator.push(
-      PageRouteBuilder(
+      PageRouteBuilder<void>(
         opaque: false,
         transitionDuration: Duration.zero,
         reverseTransitionDuration: Duration.zero,
@@ -485,7 +485,7 @@ extension WidgetTesterExtensions on WidgetTester {
     await pumpAndSettle();
 
     // Hold the highlight
-    await Future.delayed(duration);
+    await Future<void>.delayed(duration);
 
     // Pop the page
     navigator.pop();

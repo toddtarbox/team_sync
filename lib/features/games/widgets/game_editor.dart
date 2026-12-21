@@ -16,7 +16,7 @@ import 'package:team_sync/features/games/widgets/scoreboard_widget.dart';
 class GameEditor extends StatefulWidget {
   final Season season;
   final Game? game;
-  final Function(Game game, Season season)? onGoToGame;
+  final void Function(Game game, Season season)? onGoToGame;
 
   const GameEditor({
     super.key,
@@ -710,7 +710,7 @@ class _GameEditorState extends State<GameEditor> {
     String teamName = '';
     String teamShortName = '';
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (context) {
         final loc = AppLocalizations.of(context)!;
@@ -887,7 +887,7 @@ class _GameEditorState extends State<GameEditor> {
     TextEditingController logoController =
         TextEditingController(text: team.logoUrl);
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (context) {
         final loc = AppLocalizations.of(context)!;

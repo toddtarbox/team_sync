@@ -46,11 +46,11 @@ class PlayerHighlight {
     }
 
     return PlayerHighlight(
-      id: map['id'],
-      playerId: map['playerId'],
-      title: map['title'],
-      description: map['description'],
-      videoUrl: map['videoUrl'],
+      id: map['id'] as int,
+      playerId: map['playerId'] as int,
+      title: map['title'] as String,
+      description: map['description'] as String?,
+      videoUrl: map['videoUrl'] as String,
       date: date,
     );
   }

@@ -216,7 +216,7 @@ class _PlayerProfileEditorState extends State<PlayerProfileEditor> {
   void _showImageSourceDialog(String imageType) {
     final loc = AppLocalizations.of(context)!;
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(loc.selectImageSource),
@@ -838,7 +838,7 @@ class _PlayerProfileEditorState extends State<PlayerProfileEditor> {
         TextEditingController(text: highlight?.videoUrl ?? '');
     DateTime selectedDate = highlight?.date ?? DateTime.now();
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setState) => AlertDialog(
@@ -985,7 +985,7 @@ class _PlayerProfileEditorState extends State<PlayerProfileEditor> {
 
     if (!mounted) return;
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setState) => AlertDialog(

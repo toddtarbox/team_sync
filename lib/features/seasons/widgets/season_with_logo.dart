@@ -24,7 +24,7 @@ class _SeasonWithLogoState extends State<SeasonWithLogo> {
       return;
     }
 
-    await showDialog(
+    await showDialog<void>(
       context: context,
       builder: (context) {
         return Dialog(

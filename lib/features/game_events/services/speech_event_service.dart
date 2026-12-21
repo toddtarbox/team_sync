@@ -5,6 +5,7 @@ import 'package:team_sync/features/games/models/game.dart';
 import 'package:team_sync/features/game_events/models/game_event.dart';
 import 'package:team_sync/features/players/models/player.dart';
 import 'package:team_sync/features/sports/services/sport_strategy.dart';
+import 'package:team_sync/features/teams/models/team.dart';
 
 class SpeechEventService {
   static final SpeechEventService instance = SpeechEventService._internal();
@@ -31,8 +32,8 @@ class SpeechEventService {
   }
 
   Future<void> startListening({
-    required Function(String text, bool isFinal) onResult,
-    required Function(String error) onError,
+    required void Function(String text, bool isFinal) onResult,
+    required void Function(String error) onError,
   }) async {
     if (!await initialize()) {
       onError('Speech recognition could not be initialized.');
@@ -225,7 +226,7 @@ class SpeechEventService {
 
       if (bestMatch != null) {
         matchedPlayer = bestMatch['player'] as Player;
-        matchedTeam = bestMatch['team']; // Type is Team
+        matchedTeam = bestMatch['team'] as Team; // Type is Team
       } else {
         // Just try to identify team if no player found
         if (text.contains('opponent') || 

@@ -35,7 +35,7 @@ class MockDatabaseProvider implements DatabaseProvider {
   Future<List<Map<String, dynamic>>> query(String table,
       {String? path,
       String? where,
-      List? whereArgs,
+      List<dynamic>? whereArgs,
       String? orderBy,
       String? orderByChild,
       dynamic equalTo,
@@ -56,7 +56,7 @@ class MockDatabaseProvider implements DatabaseProvider {
       {String? path,
       String? key,
       String? where,
-      List? whereArgs,
+      List<dynamic>? whereArgs,
       String? orderByChild,
       dynamic equalTo}) async {}
 
@@ -65,7 +65,7 @@ class MockDatabaseProvider implements DatabaseProvider {
       {String? path,
       String? key,
       String? where,
-      List? whereArgs,
+      List<dynamic>? whereArgs,
       String? orderByChild,
       dynamic equalTo}) async {}
 }

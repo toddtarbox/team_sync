@@ -4,7 +4,7 @@ import 'package:team_sync/core/services/database_service.dart';
 
 /// Widget to display and open databases shared by other users.
 class SharedDatabasesWidget extends StatefulWidget {
-  final Function(String ownerId, String databaseName)? onDatabaseSelected;
+  final void Function(String ownerId, String databaseName)? onDatabaseSelected;
 
   const SharedDatabasesWidget({
     super.key,

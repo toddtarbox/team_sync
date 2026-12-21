@@ -141,7 +141,7 @@ class _SeasonsListViewState extends State<SeasonsListView> {
       return;
     }
 
-    await showDialog(
+    await showDialog<void>(
       context: context,
       builder: (context) {
         return Dialog(

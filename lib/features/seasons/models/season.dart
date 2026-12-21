@@ -37,10 +37,10 @@ class Season {
 
     return Season(
         id: id is int ? id : int.parse(id.toString()),
-        name: map['name'] ?? 'Unnamed Season',
+        name: (map['name'] as String?) ?? 'Unnamed Season',
         teamId: teamId is int ? teamId : int.parse(teamId.toString()),
-        logoUrl: map['logoUrl'],
-        isFromImport: map['isFromImport']);
+        logoUrl: map['logoUrl'] as String?,
+        isFromImport: map['isFromImport'] as bool?);
   }
 
   static Future<List<Season>> fromTeamId(int teamId) async {

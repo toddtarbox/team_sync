@@ -28,7 +28,7 @@ class _CareerStatsViewState extends State<CareerStatsView> {
               return ListTile(
                   title: GestureDetector(
                       onTap: () async {
-                        showDialog(
+                        showDialog<void>(
                             barrierDismissible: false,
                             context: context,
                             builder: (context) {
@@ -44,7 +44,7 @@ class _CareerStatsViewState extends State<CareerStatsView> {
                         Navigator.pop(context);
 
                         if (stat.isNotEmpty) {
-                          showModalBottomSheet(
+                          showModalBottomSheet<void>(
                               context: context,
                               isScrollControlled: true,
                               builder: (context) {

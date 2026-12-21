@@ -10,7 +10,6 @@ import 'package:responsive_framework/responsive_framework.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:team_sync/app_config.dart';
 import 'package:team_sync/core/services/database_service.dart';
-import 'package:team_sync/features/game_events/models/game_event.dart';
 import 'package:team_sync/features/games/models/game.dart';
 import 'package:team_sync/features/games/widgets/basketball_quick_event_bar.dart';
 import 'package:team_sync/features/games/widgets/box_score_widget.dart';

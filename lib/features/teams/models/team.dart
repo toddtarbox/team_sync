@@ -50,24 +50,25 @@ class Team extends Equatable {
 
   factory Team.fromMap(Map<String, dynamic> map) {
     return Team(
-      id: map['id'],
-      fullName: map['fullName'],
-      shortName: map['shortName'],
+      id: map['id'] as int,
+      fullName: map['fullName'] as String,
+      shortName: map['shortName'] as String,
       color1: map['color1'] != null && map['color1'] != 0
-          ? Color(map['color1'])
+          ? Color(map['color1'] as int)
           : Colors.green,
       color2: map['color2'] != null && map['color2'] != 0
-          ? Color(map['color2'])
+          ? Color(map['color2'] as int)
           : Colors.green,
-      logoUrl: map['logoUrl'],
-      createdBy: map['createdBy'],
-      adminIds:
-          map['adminIds'] != null ? List<String>.from(map['adminIds']) : null,
-      liveUrl: map['liveUrl'],
-      summary: map['summary'],
-      organizationLogoUrl: map['organizationLogoUrl'],
-      isLogoSquare: map['isLogoSquare'],
-      isOrganizationLogoSquare: map['isOrganizationLogoSquare'],
+      logoUrl: map['logoUrl'] as String?,
+      createdBy: map['createdBy'] as String?,
+      adminIds: map['adminIds'] != null
+          ? List<String>.from(map['adminIds'] as Iterable<Object?>)
+          : null,
+      liveUrl: map['liveUrl'] as String?,
+      summary: map['summary'] as String?,
+      organizationLogoUrl: map['organizationLogoUrl'] as String?,
+      isLogoSquare: map['isLogoSquare'] as bool?,
+      isOrganizationLogoSquare: map['isOrganizationLogoSquare'] as bool?,
     );
   }
 
@@ -179,7 +180,7 @@ class Team extends Equatable {
     // Emit initial progress
     progressController?.add(CalculationProgress(
         total: categories.length, current: 0, message: 'Starting...'));
-    await Future.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
 
     final events = data as List<Map<String, dynamic>>;
     final stats = await CareerStats.fromMap(id, events);
@@ -191,11 +192,11 @@ class Team extends Equatable {
           current: i,
           message: 'Calculating $category'));
       // Allow the UI to update with progress
-      await Future.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
 
       final statPlayers = await stats.getStatPlayers(category);
       if (statPlayers.isNotEmpty) {
-        final sortedStats = List.from(statPlayers.entries);
+        final sortedStats = statPlayers.entries.toList();
         sortedStats.sort((a, b) => b.value.compareTo(a.value));
         final topEntry = sortedStats.first;
 
@@ -243,7 +244,7 @@ class Team extends Equatable {
     // Emit initial progress
     progressController?.add(CalculationProgress(
         total: categories.length, current: 0, message: 'Starting...'));
-    await Future.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
 
     final seasons = data['seasons'] as List<Season>;
     final players = data['players'] as Map<int, Player>;
@@ -269,7 +270,7 @@ class Team extends Equatable {
           current: i,
           message: 'Calculating $category'));
       // Allow the UI to update with progress
-      await Future.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
 
       int bestValue = 0;
       Player? bestPlayer;
@@ -342,7 +343,7 @@ class Team extends Equatable {
     // Emit initial progress
     progressController?.add(CalculationProgress(
         total: categories.length, current: 0, message: 'Starting...'));
-    await Future.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
 
     final games = data['games'] as List<Game>;
     final seasons = data['seasons'] as List<Season>;
@@ -375,7 +376,7 @@ class Team extends Equatable {
           current: i,
           message: 'Calculating $category'));
       // Allow the UI to update with progress
-      await Future.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
 
       int bestValue = 0;
       Player? bestPlayer;
@@ -412,7 +413,7 @@ class Team extends Equatable {
         }
 
         // Allow garbage collection between batches
-        await Future.delayed(const Duration(milliseconds: 10));
+        await Future<void>.delayed(const Duration(milliseconds: 10));
       }
 
       if (bestPlayer != null && bestGame != null && bestSeason != null) {
@@ -606,7 +607,7 @@ class Team extends Equatable {
         .query('Events', orderByChild: 'teamId', equalTo: id);
     final stats = await CareerStats.fromMap(id, results);
     final statPlayers = await stats.getStatPlayers(category);
-    final sortedStats = List.from(statPlayers.entries);
+    final sortedStats = statPlayers.entries.toList();
     sortedStats.sort((a, b) => b.value.compareTo(a.value));
 
     final careerStatEntries = <CareerStatEntry>[];
@@ -727,7 +728,7 @@ class Team extends Equatable {
 
   Future<List<Game>> getGameHistory(int teamId) async {
     try {
-      return Game.listFromTeamId(teamId);
+      return await Game.listFromTeamId(teamId);
     } catch (ex) {
       return [];
     }

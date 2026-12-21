@@ -259,7 +259,7 @@ class _BoundImportDialogState extends State<BoundImportDialog> {
       } catch (e) {
         debugPrint('Error reading WebView HTML (attempt $attempt): $e');
       }
-      await Future.delayed(const Duration(milliseconds: 300));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
     }
 
     try {
@@ -301,7 +301,7 @@ class _BoundImportDialogState extends State<BoundImportDialog> {
       const Duration(seconds: 15),
       onTimeout: () {},
     );
-    await Future.delayed(const Duration(milliseconds: 350));
+    await Future<void>.delayed(const Duration(milliseconds: 350));
 
     return await _waitForDomAndReadHtml(expectTable: expectTable);
   }
@@ -1049,8 +1049,8 @@ class _BoundImportDialogState extends State<BoundImportDialog> {
         ...teamResult.successRows,
         ...teamResult.skippedRows,
       ]) {
-        final name = row.data['name'];
-        final id = row.data['id'];
+        final name = row.data['name'] as String?;
+        final id = row.data['id'] as int?;
         if (name != null && id != null) {
           opponentIdMap[name] = id;
         }
@@ -1074,7 +1074,7 @@ class _BoundImportDialogState extends State<BoundImportDialog> {
       }
 
       try {
-        final newGameDate = DateTime.parse(gameRow.data['date']);
+        final newGameDate = DateTime.parse(gameRow.data['date'] as String);
         final newHomeId = gameRow.data['homeTeamId'];
         final newAwayId = gameRow.data['awayTeamId'];
 

@@ -51,7 +51,7 @@ class LineupGenerator {
 
     if (!isProUser) {
       // Show Pro feature teaser for non-Pro users
-      await showDialog(
+      await showDialog<void>(
         context: context,
         builder: (context) => _LineupProTeaserDialog(
           team: team,
@@ -62,7 +62,7 @@ class LineupGenerator {
     }
 
     // Show full lineup generator for Pro users
-    await showDialog(
+    await showDialog<void>(
       context: context,
       builder: (context) => LineupDialog(
         team: team,
@@ -1173,7 +1173,7 @@ class _LineupDialogState extends State<LineupDialog> {
 
       // Show a preview dialog with share options
       if (mounted) {
-        await showDialog(
+        await showDialog<void>(
           context: context,
           barrierDismissible: false,
           builder: (context) => _LineupPreviewDialog(

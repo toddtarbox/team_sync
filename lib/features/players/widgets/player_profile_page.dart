@@ -660,7 +660,7 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
 
     // Navigate to fullscreen highlight reel
     await Navigator.of(context).push(
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (context) => HighlightReelPlayer(
           awards: awards,
           highlights: allHighlights,
@@ -688,7 +688,7 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
 
     if (!mounted) return;
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (context) => Dialog(
         child: SizedBox(
@@ -1090,7 +1090,7 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
     final loc = AppLocalizations.of(context)!;
     final playerUrl = _getPlayerWebUrl(season);
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
         title: Row(
@@ -1963,7 +1963,7 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
         ? award.imageUrl!
         : widget.player.displayImageForStats;
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
         title: Row(

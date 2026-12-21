@@ -429,15 +429,6 @@ void main() {
 
       await tester.pump();
 
-      // Initially should show outlined icon (highlights hidden)
-      final outlinedIcon = find.byIcon(Icons.video_library_outlined);
-      final filledIcon = find.byIcon(Icons.video_library);
-
-      // One of these should be present initially
-      final initialState = outlinedIcon.evaluate().isNotEmpty
-          ? Icons.video_library_outlined
-          : Icons.video_library;
-
       // Find any video library icon
       final highlightsButton = find.byWidgetPredicate(
         (widget) =>

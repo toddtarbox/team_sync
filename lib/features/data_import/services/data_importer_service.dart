@@ -99,7 +99,7 @@ class DataImporterService {
 
         // Delay between batches to avoid rate limits
         if (batchEnd < rows.length) {
-          await Future.delayed(Duration(milliseconds: config.batchDelayMs));
+          await Future<void>.delayed(Duration(milliseconds: config.batchDelayMs));
         }
       }
 
@@ -182,12 +182,12 @@ class DataImporterService {
           if (row.data['homeTeamId'] == null &&
               row.data['opponentName'] != null) {
             final opponentId =
-                await _resolveOpponentTeam(row.data['opponentName']);
+                await _resolveOpponentTeam(row.data['opponentName'].toString());
             row.data['homeTeamId'] = opponentId;
           } else if (row.data['awayTeamId'] == null &&
               row.data['opponentName'] != null) {
             final opponentId =
-                await _resolveOpponentTeam(row.data['opponentName']);
+                await _resolveOpponentTeam(row.data['opponentName'].toString());
             row.data['awayTeamId'] = opponentId;
           }
         }
@@ -213,13 +213,13 @@ class DataImporterService {
         if (entityType == 'Team') {
           match = await _matcher.matchTeam(row.data);
         } else if (entityType == 'Player') {
-          final teamId = row.data['teamId'];
-          final seasonId = row.data['seasonId'];
+          final teamId = row.data['teamId'] as int?;
+          final seasonId = row.data['seasonId'] as int?;
           if (teamId != null && seasonId != null) {
             match = await _matcher.matchPlayer(row.data, teamId, seasonId);
           }
         } else if (entityType == 'Season') {
-          final teamId = row.data['teamId'];
+          final teamId = row.data['teamId'] as int?;
           if (teamId != null) {
             match = await _matcher.matchSeason(row.data, teamId);
           }
@@ -482,8 +482,8 @@ class DataImporterService {
 
   /// Resolve player ID for stats
   Future<int?> _resolvePlayerId(Map<String, dynamic> data) async {
-    final teamId = data['teamId'];
-    final seasonId = data['seasonId'];
+    final teamId = data['teamId'] as int?;
+    final seasonId = data['seasonId'] as int?;
     if (teamId == null || seasonId == null) return null;
 
     // Try name/number match

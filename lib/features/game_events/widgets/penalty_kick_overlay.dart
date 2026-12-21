@@ -96,7 +96,7 @@ class PenaltyKickOverlay extends StatefulWidget {
   final PenaltyKick pkEvent;
   final Season season;
   final Game game;
-  final Function(PenaltyKick, Player?)? onSaved;
+  final void Function(PenaltyKick, Player?)? onSaved;
   final VoidCallback? onEditDetails;
 
   const PenaltyKickOverlay({
@@ -114,7 +114,7 @@ class PenaltyKickOverlay extends StatefulWidget {
     required PenaltyKick pkEvent,
     required Season season,
     required Game game,
-    Function(PenaltyKick, Player?)? onSaved,
+    void Function(PenaltyKick, Player?)? onSaved,
     VoidCallback? onEditDetails,
   }) {
     return showModalBottomSheet(

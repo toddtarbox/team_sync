@@ -489,7 +489,7 @@ class _SeasonStatsViewState extends State<SeasonStatsView> {
       String category, SeasonStats stats) async {
     final loc = AppLocalizations.of(context)!;
 
-    showDialog(
+    showDialog<void>(
       barrierDismissible: false,
       context: context,
       builder: (context) {
@@ -504,10 +504,10 @@ class _SeasonStatsViewState extends State<SeasonStatsView> {
 
     if (stat.isEmpty) return;
 
-    final sortedStats = List.from(stat.entries);
+    final sortedStats = stat.entries.toList();
     sortedStats.sort((a, b) => b.value.compareTo(a.value));
 
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -605,7 +605,7 @@ class _SeasonStatsViewState extends State<SeasonStatsView> {
                             onTap: () {
                               if (!kIsWeb &&
                                   !SubscriptionService.instance.isSubscribed) {
-                                showDialog(
+                                showDialog<void>(
                                   context: context,
                                   builder: (BuildContext context) {
                                     return AlertDialog(

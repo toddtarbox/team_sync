@@ -563,11 +563,11 @@ class Game {
     DateTime date;
     try {
       // First try ISO8601 format (includes time)
-      date = DateTime.parse(map['date']);
+      date = DateTime.parse(map['date'] as String);
     } catch (e) {
       try {
         // Fallback to old MM.dd.yyyy format (date only)
-        date = DateFormat('MM.dd.yyyy').parse(map['date']);
+        date = DateFormat('MM.dd.yyyy').parse(map['date'] as String);
       } catch (e2) {
         // If both fail, use current date as fallback
         debugPrint('Error parsing date "${map['date']}": $e, $e2');
@@ -597,9 +597,9 @@ class Game {
             : 0,
         date: date,
         gameStatus: GameStatus.fromString(map['gameStatus']?.toString() ?? '0'),
-        description: map['description'],
-        gameLinks: map['gameLinks'],
-        imageUrl: map['imageUrl'],
+        description: map['description'] as String?,
+        gameLinks: map['gameLinks'] as String?,
+        imageUrl: map['imageUrl'] as String?,
         isScrimmage: map['isScrimmage'] == 1 ||
             map['isScrimmage'] == true ||
             map['isScrimmage'] == 'true');
@@ -635,7 +635,7 @@ class Game {
       games.addAll(batchGames);
 
       // Allow garbage collection between batches
-      await Future.delayed(const Duration(milliseconds: 10));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
     }
 
     games.sort((a, b) => a.date.compareTo(b.date));
@@ -665,7 +665,7 @@ class Game {
       games.addAll(batchGames);
 
       // Allow garbage collection between batches
-      await Future.delayed(const Duration(milliseconds: 10));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
     }
 
     games.sort((a, b) => a.date.compareTo(b.date));

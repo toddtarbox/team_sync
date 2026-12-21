@@ -21,7 +21,7 @@ class StatCategoryDialog {
     Map<Player, int>? playerAttempts,
     Map<Player, String>? displayValues,
     bool showPlayerNumber = false,
-    Function(Player)? onPlayerTap,
+    void Function(Player)? onPlayerTap,
     int? maxPlayers,
     Season? season,
   }) async {
@@ -81,7 +81,7 @@ class StatCategoryDialog {
     Map<Player, int>? playerAttempts,
     Map<Player, String>? displayValues,
     bool showPlayerNumber,
-    Function(Player)? onPlayerTap,
+    void Function(Player)? onPlayerTap,
     Season? season,
   ) {
     return DraggableScrollableSheet(

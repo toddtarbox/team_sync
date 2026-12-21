@@ -28,7 +28,7 @@ class Player {
       // Provide an easy check: if game.homeTeam == teamId, etc.
       // Easiest is duck typing via `isHomeTeam` if available
       try {
-        if (!game.isHomeTeam(teamId) && awayNumber != null) {
+        if (!(game.isHomeTeam(teamId) as bool) && awayNumber != null) {
           return awayNumber.toString();
         }
       } catch (e) {
@@ -131,21 +131,20 @@ class Player {
         id: id is int ? id : int.parse(id.toString()),
         teamId: teamId is int ? teamId : int.parse(teamId.toString()),
         seasonId: seasonId is int ? seasonId : int.parse(seasonId.toString()),
-        firstName: map['firstName'] ?? '',
-        lastName: map['lastName'] ?? '',
+        firstName: (map['firstName'] as String?) ?? '',
+        lastName: (map['lastName'] as String?) ?? '',
         number: number != null
             ? (number is int ? number : int.parse(number.toString()))
             : 0,
         awayNumber: map['awayNumber'] != null
             ? (map['awayNumber'] is int
-                ? map['awayNumber']
+                ? map['awayNumber'] as int
                 : int.tryParse(map['awayNumber'].toString()))
             : null,
-        profileImage: map['profileImage'],
-        actionPhoto: map['actionPhoto'],
-        headshot: map['headshot'],
-        editPin:
-            map['editPin']); // Load PIN from database so coaches can see it
+        profileImage: map['profileImage'] as String?,
+        actionPhoto: map['actionPhoto'] as String?,
+        headshot: map['headshot'] as String?,
+        editPin: map['editPin'] as String?); // Load PIN from database so coaches can see it
   }
 
   static Future<Player?> fromId(int id) async {

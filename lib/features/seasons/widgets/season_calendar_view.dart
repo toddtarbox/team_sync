@@ -9,7 +9,7 @@ import 'package:team_sync/features/games/widgets/game_result.dart'; // Assuming 
 class SeasonCalendarView extends StatefulWidget {
   final Season season;
   final List<Game> games;
-  final Function(Game) onGameTap;
+  final void Function(Game) onGameTap;
 
   const SeasonCalendarView({
     super.key,
@@ -76,7 +76,7 @@ class _SeasonCalendarViewState extends State<SeasonCalendarView> {
   @override
   Widget build(BuildContext context) {
     final selectedGames =
-        _selectedDay != null ? _getGamesForDay(_selectedDay!) : [];
+        _selectedDay != null ? _getGamesForDay(_selectedDay!) : <Game>[];
 
     return Column(
       children: [

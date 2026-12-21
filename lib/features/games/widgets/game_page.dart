@@ -129,7 +129,7 @@ class _GamePageState extends State<GamePage> {
           }
 
           // Give database a moment to fully initialize
-          await Future.delayed(const Duration(milliseconds: 500));
+          await Future<void>.delayed(const Duration(milliseconds: 500));
         } else {
           debugPrint('GamePage: Database already open for $dbId');
         }
@@ -210,7 +210,7 @@ class _GamePageState extends State<GamePage> {
 
     // Show loading
     if (!mounted) return;
-    showDialog(
+    showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => const Center(child: CircularProgressIndicator()),
@@ -268,7 +268,7 @@ class _GamePageState extends State<GamePage> {
       return;
     }
 
-    await showDialog(
+    await showDialog<void>(
       context: context,
       builder: (context) {
         return Dialog(
@@ -297,7 +297,7 @@ class _GamePageState extends State<GamePage> {
       _eventEmitter.emit('createEventSpeech', null, _speechCompleter!.future);
 
       // small delay so UI can show the spinner for at least a fraction of a second
-      await Future.delayed(const Duration(milliseconds: 300));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
 
       final event = await SpeechEventService.instance
           .parseEventTranscript(text, _game, resolvedSeason.id);
@@ -808,7 +808,7 @@ class _GamePageState extends State<GamePage> {
         if (!kIsWeb)
           GestureDetector(
             onTap: () {
-              showModalBottomSheet(
+              showModalBottomSheet<void>(
                 context: context,
                 isScrollControlled: true,
                 builder: (context) => SizedBox(
@@ -840,7 +840,7 @@ class _GamePageState extends State<GamePage> {
         // Stats button
         GestureDetector(
           onTap: () {
-            showModalBottomSheet(
+            showModalBottomSheet<void>(
               context: context,
               isScrollControlled: true,
               builder: (context) => SizedBox(
@@ -882,7 +882,7 @@ class _GamePageState extends State<GamePage> {
           onSelected: (value) async {
             switch (value) {
               case 'advance':
-                await showDialog(
+                await showDialog<void>(
                   context: context,
                   builder: (context) {
                     return AlertDialog(
@@ -1041,7 +1041,7 @@ class _GamePageState extends State<GamePage> {
                     teamId: season.teamId, team: season.team);
                 break;
               case 'stats':
-                showModalBottomSheet(
+                showModalBottomSheet<void>(
                   context: context,
                   isScrollControlled: true,
                   builder: (context) => SizedBox(
