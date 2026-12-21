@@ -254,8 +254,8 @@ void main() {
           reason: 'Tweet should not appear without team');
       expect(find.byIcon(Icons.leaderboard), findsNothing,
           reason: 'Records should not appear without team');
-      expect(find.byIcon(Icons.manage_history_outlined), findsNothing,
-          reason: 'History should not appear without team');
+      expect(find.byIcon(Icons.analytics_outlined), findsNothing,
+          reason: 'Analytics should not appear without team');
 
       await tester.resetScreenSize();
     });
@@ -286,7 +286,7 @@ void main() {
       await tester.resetScreenSize();
     });
 
-    testWidgets('only one menu item visible without team',
+    testWidgets('only Share and Settings menu items visible without team',
         (WidgetTester tester) async {
       await tester.configureScreenSize(ScreenSize.medium);
 
@@ -301,9 +301,11 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      // Count visible menu items - should be exactly 1 (Settings only)
+      // Count visible menu items - Share Database and Settings when authenticated without team
       final menuItems = find.byType(PopupMenuItem<String>);
-      expect(menuItems, findsOneWidget);
+      expect(menuItems, findsNWidgets(2));
+      expect(find.byIcon(Icons.share), findsOneWidget);
+      expect(find.byIcon(Icons.settings), findsOneWidget);
 
       await tester.resetScreenSize();
     });
@@ -346,9 +348,9 @@ void main() {
           reason: 'Records should appear with team');
       expect(find.text('Records'), findsOneWidget);
 
-      expect(find.byIcon(Icons.manage_history_outlined), findsOneWidget,
-          reason: 'History should appear with team');
-      expect(find.text('History'), findsOneWidget);
+      expect(find.byIcon(Icons.analytics_outlined), findsOneWidget,
+          reason: 'Analytics should appear with team');
+      expect(find.text('Analytics'), findsOneWidget);
 
       await tester.resetScreenSize();
     });
@@ -377,10 +379,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       // Count visible menu items
-      // Should have: Tweet, Records, History, Settings (4 total)
-      // Note: Share option requires subscription, so won't appear in basic test
+      // Should have: Tweet, Share Database, Records, Analytics, Settings (5 total)
       final menuItems = find.byType(PopupMenuItem<String>);
-      expect(menuItems, findsNWidgets(4));
+      expect(menuItems, findsNWidgets(5));
 
       await tester.resetScreenSize();
     });
@@ -468,9 +469,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      // Verify History option
-      expect(find.byIcon(Icons.manage_history_outlined), findsOneWidget);
-      expect(find.text('History'), findsOneWidget);
+      // Verify Analytics option
+      expect(find.byIcon(Icons.analytics_outlined), findsOneWidget);
+      expect(find.text('Analytics'), findsOneWidget);
 
       await tester.resetScreenSize();
     });
@@ -634,8 +635,9 @@ void main() {
 
       // Verify all icons
       expect(find.byIcon(Icons.send), findsOneWidget);
+      expect(find.byIcon(Icons.share), findsOneWidget);
       expect(find.byIcon(Icons.leaderboard), findsOneWidget);
-      expect(find.byIcon(Icons.manage_history_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.analytics_outlined), findsOneWidget);
       expect(find.byIcon(Icons.settings), findsOneWidget);
 
       await tester.resetScreenSize();
@@ -665,8 +667,9 @@ void main() {
 
       // Verify all text labels
       expect(find.text('Send Tweet'), findsOneWidget);
+      expect(find.text('Share Database'), findsOneWidget);
       expect(find.text('Records'), findsOneWidget);
-      expect(find.text('History'), findsOneWidget);
+      expect(find.text('Analytics'), findsOneWidget);
       expect(find.text('Settings'), findsOneWidget);
 
       await tester.resetScreenSize();
@@ -837,11 +840,13 @@ void main() {
 
       await tester.pumpWidget(
         wrapWithMaterialApp(
-          MediaQuery(
-            data: const MediaQueryData(
-              textScaler: TextScaler.linear(2.0),
+          Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(2.0),
+              ),
+              child: TeamHomePage(initialTeam: mockTeam),
             ),
-            child: TeamHomePage(initialTeam: mockTeam),
           ),
         ),
       );
@@ -881,7 +886,7 @@ void main() {
       // Should have minimal menu items
       expect(find.text('Send Tweet'), findsNothing);
       expect(find.text('Records'), findsNothing);
-      expect(find.text('History'), findsNothing);
+      expect(find.text('Analytics'), findsNothing);
       expect(find.text('Settings'), findsOneWidget);
 
       await tester.resetScreenSize();

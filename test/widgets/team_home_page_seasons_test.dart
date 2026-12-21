@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:team_sync/app_config.dart';
 import 'package:team_sync/l10n/app_localizations.dart';
+import 'package:team_sync/features/sports/services/soccer_strategy.dart';
+import 'package:team_sync/features/sports/services/sport_strategy.dart';
 import 'package:team_sync/features/teams/widgets/team_home_page.dart';
 
 import '../helpers/firebase_mocks.dart';
@@ -25,6 +28,10 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
+    final strategy = SoccerStrategy();
+    AppConfig.initialize(strategy.appConfig);
+    SportStrategy.initialize(strategy);
+
     await FirebaseMocks.setupFirebaseMocks(authenticatedUser: true);
   });
 

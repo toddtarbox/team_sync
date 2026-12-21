@@ -400,7 +400,10 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
                     final isWideScreen = constraints.maxWidth > 900;
 
                     // Build the avatar header section
-                    final avatarSection = _buildHeroHeader(currentSeason);
+                    final avatarSection = _buildHeroHeader(
+                      currentSeason,
+                      maxHeight: constraints.maxHeight,
+                    );
 
                     // Two-column layout with right panel extending full height
                     if (isWideScreen && _showHighlights) {
@@ -785,15 +788,19 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
     );
   }
 
-  Widget _buildHeroHeader(Season? season) {
+  Widget _buildHeroHeader(Season? season, {double? maxHeight}) {
     // If we have an action photo, use it as background
     // Otherwise use a gradient based on team colors if available
     final String? actionPhoto = widget.player.actionPhoto;
     final hasActionPhoto = actionPhoto != null && actionPhoto.isNotEmpty;
+    final isShortViewport = maxHeight != null && maxHeight < 360;
+    final heroHeight =
+        isShortViewport ? (maxHeight * 0.55).clamp(160.0, 320.0) : 320.0;
+    final bottomMargin = isShortViewport ? 8.0 : 24.0;
 
     return Container(
-      height: 320,
-      margin: const EdgeInsets.only(bottom: 24),
+      height: heroHeight,
+      margin: EdgeInsets.only(bottom: bottomMargin),
       child: ClipRect(
         child: Stack(
           fit: StackFit.expand,
@@ -824,10 +831,19 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
               ),
 
             // Content
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const SizedBox(height: 20),
+            Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const SizedBox(height: 8),
                 // Avatar
                 Hero(
                   tag: 'player_avatar_${widget.player.id}',
@@ -891,8 +907,11 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
                       color: Colors.white,
                     ),
                   ),
+                      ),
+                    ],
+                  ),
                 ),
-              ],
+              ),
             ),
 
             // QR Code Button (Top Right)

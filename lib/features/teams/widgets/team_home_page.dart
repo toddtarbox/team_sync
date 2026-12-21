@@ -4797,14 +4797,17 @@ class _TeamHomePageState extends State<TeamHomePage>
                       ? Colors.lightBlueAccent
                       : Theme.of(context).primaryColor),
               const SizedBox(width: 6),
-              Text(
-                'View Season Schedule',
-                style: TextStyle(
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? Colors.lightBlueAccent
-                      : Theme.of(context).primaryColor,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15,
+              Flexible(
+                child: Text(
+                  'View Season Schedule',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? Colors.lightBlueAccent
+                        : Theme.of(context).primaryColor,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
                 ),
               ),
             ],

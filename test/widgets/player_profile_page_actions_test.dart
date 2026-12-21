@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:team_sync/app_config.dart';
 import 'package:team_sync/l10n/app_localizations.dart';
 import 'package:team_sync/features/players/models/player.dart';
 import 'package:team_sync/features/seasons/models/season.dart';
+import 'package:team_sync/features/sports/services/soccer_strategy.dart';
+import 'package:team_sync/features/sports/services/sport_strategy.dart';
 import 'package:team_sync/features/teams/models/team.dart';
 import 'package:team_sync/core/services/database_service.dart';
 import 'package:team_sync/features/players/widgets/player_profile_page.dart';
@@ -49,6 +52,10 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
+    final strategy = SoccerStrategy();
+    AppConfig.initialize(strategy.appConfig);
+    SportStrategy.initialize(strategy);
+
     await FirebaseMocks.setupFirebaseMocks(authenticatedUser: true);
 
     // Initialize mock database to prevent null database errors
@@ -787,11 +794,13 @@ void main() {
 
       await tester.pumpWidget(
         wrapWithMaterialApp(
-          MediaQuery(
-            data: const MediaQueryData(
-              textScaler: TextScaler.linear(2.0),
+          Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(2.0),
+              ),
+              child: PlayerProfilePage(player: player, currentSeason: season),
             ),
-            child: PlayerProfilePage(player: player, currentSeason: season),
           ),
         ),
       );
@@ -890,8 +899,8 @@ void main() {
 
       await tester.pump();
 
-      // Verify page shows player name
-      expect(find.text('Test Player'), findsOneWidget);
+      // Verify page shows player name (appears in breadcrumbs and header)
+      expect(find.text('Test Player'), findsWidgets);
 
       // Verify action buttons are present
       expect(find.byIcon(Icons.stars), findsOneWidget);
