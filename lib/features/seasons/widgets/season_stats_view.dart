@@ -405,14 +405,21 @@ class _SeasonStatsViewState extends State<SeasonStatsView> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  teamDisplay,
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: teamColor,
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      teamDisplay,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: teamColor,
+                      ),
+                    ),
                   ),
                 ),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     label,
@@ -424,12 +431,19 @@ class _SeasonStatsViewState extends State<SeasonStatsView> {
                     textAlign: TextAlign.center,
                   ),
                 ),
-                Text(
-                  opponentDisplay,
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
+                const SizedBox(width: 8),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      opponentDisplay,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
                   ),
                 ),
               ],

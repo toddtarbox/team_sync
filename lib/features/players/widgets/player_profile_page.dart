@@ -1508,11 +1508,14 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
                 children: [
                   const Icon(Icons.video_library, size: 24),
                   const SizedBox(width: 8),
-                  Text(
-                    '${loc.highlights} & ${loc.awards}',
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
+                  Expanded(
+                    child: Text(
+                      '${loc.highlights} & ${loc.awards}',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ],

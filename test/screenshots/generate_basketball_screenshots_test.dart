@@ -167,7 +167,7 @@ Future<void> _loadRealFonts() async {
     }
   }
 
-  // 2. Load macOS system fonts (SFNS variable font + Arial regular/bold/unicode)
+  // 2. Load system fonts (macOS SFNS/Arial or Linux DejaVu/Liberation)
   // so all font weights (w400, w500, w600, w700) and symbols render cleanly.
   final fontFiles = [
     '/System/Library/Fonts/SFNS.ttf',
@@ -176,6 +176,10 @@ Future<void> _loadRealFonts() async {
     '/System/Library/Fonts/Apple Symbols.ttf',
     '/System/Library/Fonts/Supplemental/ZapfDingbats.ttf',
     '/System/Library/Fonts/Supplemental/Arial Unicode.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+    '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
+    '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
   ];
 
   final loadedFontBytes = <ByteData>[];
