@@ -10,7 +10,6 @@ import 'package:responsive_framework/responsive_framework.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:team_sync/app_config.dart';
 import 'package:team_sync/core/services/database_service.dart';
-import 'package:team_sync/features/game_events/models/game_event.dart';
 import 'package:team_sync/features/games/models/game.dart';
 import 'package:team_sync/features/games/widgets/basketball_quick_event_bar.dart';
 import 'package:team_sync/features/games/widgets/box_score_widget.dart';
@@ -168,7 +167,7 @@ Future<void> _loadRealFonts() async {
     }
   }
 
-  // 2. Load macOS system fonts (SFNS variable font + Arial regular/bold/unicode)
+  // 2. Load system fonts (macOS SFNS/Arial or Linux DejaVu/Liberation)
   // so all font weights (w400, w500, w600, w700) and symbols render cleanly.
   final fontFiles = [
     '/System/Library/Fonts/SFNS.ttf',
@@ -177,6 +176,10 @@ Future<void> _loadRealFonts() async {
     '/System/Library/Fonts/Apple Symbols.ttf',
     '/System/Library/Fonts/Supplemental/ZapfDingbats.ttf',
     '/System/Library/Fonts/Supplemental/Arial Unicode.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+    '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
+    '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
   ];
 
   final loadedFontBytes = <ByteData>[];

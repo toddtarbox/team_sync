@@ -748,7 +748,7 @@ class _DataImportPageState extends State<DataImportPage> {
     // Optional: Get actual season year from Season model if possible.
     // Assuming '2025-26' for defaults if not found, but it's passed as null let the dialog handle or text field.
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (context) => BoundImportDialog(
         teamId: teamId,
@@ -1229,7 +1229,7 @@ class _DataImportPageState extends State<DataImportPage> {
   }
 
   void _showHelp() {
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (context) {
         final loc = AppLocalizations.of(context)!;
@@ -1280,7 +1280,7 @@ class _DataImportPageState extends State<DataImportPage> {
   Future<void> _findGamesWithNoEvents() async {
     try {
       // Show loading dialog
-      showDialog(
+      showDialog<void>(
         context: context,
         barrierDismissible: false,
         builder: (context) => const Center(
@@ -1425,7 +1425,7 @@ class _DataImportPageState extends State<DataImportPage> {
 
       // Show results dialog
       if (mounted) {
-        showDialog(
+        showDialog<void>(
           context: context,
           builder: (context) {
             final loc = AppLocalizations.of(context)!;
@@ -2279,7 +2279,7 @@ class _DataImportPageState extends State<DataImportPage> {
         });
 
         if (mounted) {
-          showDialog(
+          showDialog<void>(
             context: context,
             builder: (context) => AlertDialog(
               title: const Text('No Missing Players'),
@@ -2385,7 +2385,7 @@ class _DataImportPageState extends State<DataImportPage> {
       });
 
       if (mounted) {
-        showDialog(
+        showDialog<void>(
           context: context,
           builder: (context) => AlertDialog(
             title: const Text('Player Records Created'),
@@ -2424,7 +2424,7 @@ class _DataImportPageState extends State<DataImportPage> {
       });
 
       if (mounted) {
-        showDialog(
+        showDialog<void>(
           context: context,
           builder: (context) => AlertDialog(
             title: const Text('Error'),
@@ -2465,7 +2465,7 @@ class _DataImportPageState extends State<DataImportPage> {
         });
 
         if (mounted) {
-          showDialog(
+          showDialog<void>(
             context: context,
             builder: (context) => AlertDialog(
               title: const Text('No Corrupt Players'),
@@ -2575,7 +2575,7 @@ class _DataImportPageState extends State<DataImportPage> {
                 result['teamId'] == corruptPlayer['teamId']) {
               // Found the corrupt record - delete it
               final key = result[
-                  '_key']; // Firebase push key (stored as '_key' by DatabaseService)
+                  '_key'] as String?; // Firebase push key (stored as '_key' by DatabaseService)
               if (key != null) {
                 await db.delete('Players', key: key);
                 deleted++;
@@ -2599,7 +2599,7 @@ class _DataImportPageState extends State<DataImportPage> {
       });
 
       if (mounted) {
-        showDialog(
+        showDialog<void>(
           context: context,
           builder: (context) => AlertDialog(
             title: const Text('Corrupt Records Deleted'),
@@ -2648,7 +2648,7 @@ class _DataImportPageState extends State<DataImportPage> {
       });
 
       if (mounted) {
-        showDialog(
+        showDialog<void>(
           context: context,
           builder: (context) => AlertDialog(
             title: const Text('Error'),

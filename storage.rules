@@ -1,7 +1,14 @@
 rules_version = '2';
 
 // Firebase Storage Security Rules for TeamSync
-// Updated: 2025-11-24 - Allow player image uploads without authentication (PIN validation at DB level)
+// Hardened: Enforces authentication, image size/type validation, and ownership metadata checks.
+//
+// NOTE ON PIN-AUTHENTICATED WEB UPLOADS:
+// Because Firebase Storage rules cannot read Realtime Database to verify player edit PINs,
+// unauthenticated web players should NOT have direct write/delete access to Storage.
+// Instead, implement a Cloud Function upload proxy (or mint short-lived V4 signed upload URLs
+// after verifying the player's PIN in Functions), or sign the web player in with a custom token
+// carrying claims like `{ playerId, databasePath }` so Storage rules can validate it directly.
 service firebase.storage {
   match /b/{bucket}/o {
 
@@ -15,36 +22,59 @@ service firebase.storage {
       return request.auth != null && request.auth.uid == uid;
     }
 
-    // Helper function to validate image file
+    // Helper function to check owner metadata on existing/new objects.
+    // Clients must include `customMetadata: { ownerUid: auth.uid }` on upload.
+    function isResourceOwner() {
+      return isAuthenticated()
+          && resource.metadata != null
+          && resource.metadata.ownerUid == request.auth.uid;
+    }
+
+    function isUploadingAsOwner() {
+      return isAuthenticated()
+          && request.resource.metadata != null
+          && request.resource.metadata.ownerUid == request.auth.uid;
+    }
+
+    // Helper function to validate image file (max 10MB, image/* content type)
     function isValidImage() {
-      return request.resource.size < 10 * 1024 * 1024 // Max 10MB
+      return request.resource != null
+          && request.resource.size < 10 * 1024 * 1024
           && request.resource.contentType.matches('image/.*');
     }
 
     // Player profile images
-    // Path: player_images/{timestamp}
+    // Path: player_images/{imageId}
     match /player_images/{imageId} {
-      allow read, write, delete: if true;
+      // Public read allowed for shared team/player viewer pages; writes require auth + valid image.
+      allow read: if true;
+      allow create, update: if isAuthenticated() && isValidImage();
+      allow delete: if isAuthenticated() && (resource.metadata == null || resource.metadata.ownerUid == request.auth.uid);
     }
 
-    // Player action photos (for baseball cards)
-    // Path: player_action_photos/{timestamp}
+    // Player action photos (for player cards)
+    // Path: player_action_photos/{imageId}
     match /player_action_photos/{imageId} {
-      allow read, write, delete: if true;
+      allow read: if true;
+      allow create, update: if isAuthenticated() && isValidImage();
+      allow delete: if isAuthenticated() && (resource.metadata == null || resource.metadata.ownerUid == request.auth.uid);
     }
 
     // Player headshots (for stats and lineups)
-    // Path: player_headshots/{timestamp}
+    // Path: player_headshots/{imageId}
     match /player_headshots/{imageId} {
-      allow read, write, delete: if true;
+      allow read: if true;
+      allow create, update: if isAuthenticated() && isValidImage();
+      allow delete: if isAuthenticated() && (resource.metadata == null || resource.metadata.ownerUid == request.auth.uid);
     }
 
-    // Team logos/images
+    // Team logos/images (legacy path)
     // Path: team_images/{imageId}
     match /team_images/{imageId} {
       allow read: if isAuthenticated();
-      allow write: if isAuthenticated() && isValidImage();
-      allow delete: if isAuthenticated();
+      allow create: if isUploadingAsOwner() && isValidImage();
+      allow update: if isResourceOwner() && isUploadingAsOwner() && isValidImage();
+      allow delete: if isResourceOwner();
     }
 
     // Team logos and organization logos (new path structure)
@@ -52,33 +82,41 @@ service firebase.storage {
     // Path: teams/{teamId}/organization_logo_{timestamp}.jpg
     match /teams/{teamId}/{imageFile} {
       allow read: if true; // Anyone can view team logos
-      allow write: if isAuthenticated() && isValidImage();
-      allow delete: if isAuthenticated();
+      allow create: if isUploadingAsOwner() && isValidImage();
+      allow update: if isResourceOwner() && isUploadingAsOwner() && isValidImage();
+      allow delete: if isResourceOwner();
     }
 
     // Award images (team and player awards)
     // Path: award_images/{imageId}
     match /award_images/{imageId} {
-      allow read, write, delete: if true;
+      allow read: if true;
+      allow create, update: if isAuthenticated() && isValidImage();
+      allow delete: if isAuthenticated() && (resource.metadata == null || resource.metadata.ownerUid == request.auth.uid);
     }
 
     // Player award images
     // Path: player_awards/{imageId}
     match /player_awards/{imageId} {
-      allow read, write, delete: if true;
+      allow read: if true;
+      allow create, update: if isAuthenticated() && isValidImage();
+      allow delete: if isAuthenticated() && (resource.metadata == null || resource.metadata.ownerUid == request.auth.uid);
     }
 
     // Team accomplishment images
     // Path: accomplishment_images/{imageId}
     match /accomplishment_images/{imageId} {
-      allow read, write, delete: if true;
+      allow read: if true;
+      allow create, update: if isAuthenticated() && isValidImage();
+      allow delete: if isAuthenticated() && (resource.metadata == null || resource.metadata.ownerUid == request.auth.uid);
     }
 
     // User subscription data (per user)
     // Path: subscriptionIds/{uid}/databases/{dbId}/{path}
     match /subscriptionIds/{uid}/databases/{dbId}/{allPaths=**} {
       // Users can only access their own subscription data
-      allow read, write: if isOwner(uid);
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && isValidImage();
     }
 
     // Shared database files (public share feature)
@@ -87,8 +125,10 @@ service firebase.storage {
       // Allow read for authenticated users (shared databases)
       allow read: if isAuthenticated();
 
-      // Only the owner can write/delete
-      allow write, delete: if isAuthenticated();
+      // Only the owner (verified via ownerUid custom metadata) can write/delete.
+      allow create: if isUploadingAsOwner() && isValidImage();
+      allow update: if isResourceOwner() && isUploadingAsOwner() && isValidImage();
+      allow delete: if isResourceOwner();
     }
 
     // Default: deny all other access
@@ -97,4 +137,3 @@ service firebase.storage {
     }
   }
 }
-

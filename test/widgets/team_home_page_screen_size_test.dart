@@ -1,16 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:team_sync/app_config.dart';
 import 'package:team_sync/l10n/app_localizations.dart';
+import 'package:team_sync/features/sports/services/soccer_strategy.dart';
+import 'package:team_sync/features/sports/services/sport_strategy.dart';
 import 'package:team_sync/features/teams/widgets/team_home_page.dart';
 
 import '../helpers/firebase_mocks.dart';
 import '../helpers/screen_size_helper.dart';
 
 /// Helper to wrap widget with MaterialApp and localization
-Widget wrapWithMaterialApp(Widget child) {
+Widget wrapWithMaterialApp(Widget child, {ThemeData? theme}) {
   return MaterialApp(
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
+    theme: theme,
     home: child,
   );
 }
@@ -20,6 +24,10 @@ void main() {
 
   // Setup Firebase mocks before all tests
   setUpAll(() async {
+    final strategy = SoccerStrategy();
+    AppConfig.initialize(strategy.appConfig);
+    SportStrategy.initialize(strategy);
+
     await FirebaseMocks.setupFirebaseMocks(authenticatedUser: true);
   });
 
@@ -33,7 +41,7 @@ void main() {
         await tester.configureScreenSize(screenSize);
 
         // Build the widget
-        await tester.pumpWidget(MaterialApp(home: TeamHomePage()));
+        await tester.pumpWidget(wrapWithMaterialApp(const TeamHomePage()));
 
         // Wait for initial frame - use pump() not pumpAndSettle()
         await tester.pump();
@@ -52,7 +60,7 @@ void main() {
     ) async {
       await tester.configureScreenSize(ScreenSize.small);
 
-      await tester.pumpWidget(MaterialApp(home: TeamHomePage()));
+      await tester.pumpWidget(wrapWithMaterialApp(const TeamHomePage()));
 
       await tester.pump();
 
@@ -67,7 +75,7 @@ void main() {
     ) async {
       await tester.configureScreenSize(ScreenSize.large);
 
-      await tester.pumpWidget(MaterialApp(home: TeamHomePage()));
+      await tester.pumpWidget(wrapWithMaterialApp(const TeamHomePage()));
 
       await tester.pump();
 
@@ -85,7 +93,7 @@ void main() {
         ) async {
           await tester.configureScreenSize(screenSize);
 
-          await tester.pumpWidget(MaterialApp(home: TeamHomePage()));
+          await tester.pumpWidget(wrapWithMaterialApp(const TeamHomePage()));
 
           // Use pump() instead of pumpAndSettle() to avoid timeout
           await tester.pump();
@@ -108,7 +116,7 @@ void main() {
       // Start with portrait
       await tester.binding.setSurfaceSize(const Size(390, 844));
 
-      await tester.pumpWidget(MaterialApp(home: TeamHomePage()));
+      await tester.pumpWidget(wrapWithMaterialApp(const TeamHomePage()));
 
       await tester.pump();
       expect(find.byType(TeamHomePage), findsOneWidget);
@@ -130,7 +138,7 @@ void main() {
     ) async {
       await tester.configureScreenSize(ScreenSize.small);
 
-      await tester.pumpWidget(MaterialApp(home: TeamHomePage()));
+      await tester.pumpWidget(wrapWithMaterialApp(const TeamHomePage()));
 
       // Use pump() to avoid timeout
       await tester.pump();
@@ -150,10 +158,14 @@ void main() {
 
       for (final textScale in [0.8, 1.0, 1.5, 2.0]) {
         await tester.pumpWidget(
-          MaterialApp(
-            home: MediaQuery(
-              data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
-              child: TeamHomePage(),
+          wrapWithMaterialApp(
+            Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(textScale),
+                ),
+                child: const TeamHomePage(),
+              ),
             ),
           ),
         );
@@ -184,7 +196,7 @@ void main() {
       for (final size in sizes) {
         await tester.configureScreenSize(size);
 
-        await tester.pumpWidget(const MaterialApp(home: TeamHomePage()));
+        await tester.pumpWidget(wrapWithMaterialApp(const TeamHomePage()));
 
         // Use pump() to avoid timeout
         await tester.pump();
@@ -216,9 +228,9 @@ void main() {
 
       for (final density in densities) {
         await tester.pumpWidget(
-          MaterialApp(
+          wrapWithMaterialApp(
+            const TeamHomePage(),
             theme: ThemeData(visualDensity: density),
-            home: const TeamHomePage(),
           ),
         );
 

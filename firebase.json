@@ -34,11 +34,20 @@
           ]
         },
         {
-          "source": "**/*.@(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)",
+          "source": "**/*.@(css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)",
           "headers": [
             {
               "key": "Cache-Control",
               "value": "public, max-age=31536000"
+            }
+          ]
+        },
+        {
+          "source": "**/@(main.dart.js|flutter.js|flutter_bootstrap.js|flutter_service_worker.js|manifest.json|version.json|index.html)",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache, must-revalidate"
             }
           ]
         }
@@ -69,11 +78,20 @@
           ]
         },
         {
-          "source": "**/*.@(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)",
+          "source": "**/*.@(css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)",
           "headers": [
             {
               "key": "Cache-Control",
               "value": "public, max-age=31536000"
+            }
+          ]
+        },
+        {
+          "source": "**/@(main.dart.js|flutter.js|flutter_bootstrap.js|flutter_service_worker.js|manifest.json|version.json|index.html)",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache, must-revalidate"
             }
           ]
         }
@@ -151,9 +169,24 @@
     }
   ],
   "emulators": {
+    "auth": {
+      "port": 9099
+    },
+    "functions": {
+      "port": 5001
+    },
+    "database": {
+      "port": 9000
+    },
+    "storage": {
+      "port": 9199
+    },
     "hosting": {
       "port": 5000
+    },
+    "ui": {
+      "enabled": true,
+      "port": 4000
     }
   }
 }
-

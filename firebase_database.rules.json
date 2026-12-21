@@ -15,57 +15,61 @@
     },
     "users": {
       "$userId": {
-        ".read": "auth != null",
+        ".read": "$userId === auth.uid",
         ".write": "$userId === auth.uid"
       },
       ".indexOn": ["email"]
     },
     "subscriptionIds": {
       "$uid": {
+        "backups": {
+          "$db": {
+            "$backup_ts": {
+              ".read": "auth != null && auth.uid == $uid",
+              ".write": "auth != null && auth.uid == $uid"
+            }
+          }
+        },
+        "_security": {
+          ".read": false,
+          ".write": false
+        },
         "databases": {
           ".read": "auth != null && auth.uid == $uid",
           "$db": {
             ".read": "root.child('subscriptionIds').child($uid).child('databases').child($db).child('publicShareId').exists() || (auth != null && (auth.uid == $uid || root.child('user_database_access').child(auth.uid).child($uid).child($db).exists()))",
             ".write": "auth != null && (auth.uid == $uid || root.child('user_database_access').child(auth.uid).child($uid).child($db).child('accessLevel').val() == 'write')",
+            "publicShareId": {
+              ".validate": "newData.isString() && newData.val().length >= 4 && newData.val().length <= 64"
+            },
             "Teams": {
-              ".read": "root.child('subscriptionIds').child($uid).child('databases').child($db).child('publicShareId').exists() || (auth != null && (auth.uid == $uid || root.child('user_database_access').child(auth.uid).child($uid).child($db).exists()))",
-              ".indexOn": ["id"]
+              ".indexOn": ["id"],
+              "$teamKey": {
+                ".validate": "newData.hasChild('id')"
+              }
             },
             "Players": {
-              ".read": "root.child('subscriptionIds').child($uid).child('databases').child($db).child('publicShareId').exists() || (auth != null && (auth.uid == $uid || root.child('user_database_access').child(auth.uid).child($uid).child($db).exists()))",
-              ".indexOn": ["id", "teamId", "seasonId", "teamId_seasonId", "id_seasonId"]
+              ".indexOn": ["id", "teamId", "seasonId", "teamId_seasonId", "id_seasonId"],
+              "$playerKey": {
+                ".validate": "newData.hasChild('id')"
+              }
             },
             "Games": {
-              ".read": "root.child('subscriptionIds').child($uid).child('databases').child($db).child('publicShareId').exists() || (auth != null && (auth.uid == $uid || root.child('user_database_access').child(auth.uid).child($uid).child($db).exists()))",
-              ".indexOn": ["id", "seasonId", "homeTeamId", "awayTeamId"]
+              ".indexOn": ["id", "seasonId", "homeTeamId", "awayTeamId"],
+              "$gameKey": {
+                ".validate": "newData.hasChild('id')"
+              }
             },
             "Events": {
-              ".read": "root.child('subscriptionIds').child($uid).child('databases').child($db).child('publicShareId').exists() || (auth != null && (auth.uid == $uid || root.child('user_database_access').child(auth.uid).child($uid).child($db).exists()))",
-              ".indexOn": ["id", "gameId", "teamId", "seasonId", "teamId_seasonId", "playerId"]
+              ".indexOn": ["id", "gameId", "teamId", "seasonId", "teamId_seasonId", "playerId"],
+              "$eventKey": {
+                ".validate": "newData.hasChild('id')"
+              }
             },
             "Seasons": {
-              ".read": "root.child('subscriptionIds').child($uid).child('databases').child($db).child('publicShareId').exists() || (auth != null && (auth.uid == $uid || root.child('user_database_access').child(auth.uid).child($uid).child($db).exists()))",
-              ".indexOn": ["id", "teamId"]
-            },
-            "GameEvents": {
-              ".read": "data.parent().child('publicShareId').exists() || (auth != null && (auth.uid == $uid || root.child('user_database_access').child(auth.uid).child($uid).child($db).exists()))"
-            },
-            "PlayerAwards": {
-              ".read": "data.parent().child('publicShareId').exists() || (auth != null && (auth.uid == $uid || root.child('user_database_access').child(auth.uid).child($uid).child($db).exists()))"
-            },
-            "PlayerStats": {
-              ".read": "data.parent().child('publicShareId').exists() || (auth != null && (auth.uid == $uid || root.child('user_database_access').child(auth.uid).child($uid).child($db).exists()))"
-            },
-            "TeamStats": {
-              ".read": "data.parent().child('publicShareId').exists() || (auth != null && (auth.uid == $uid || root.child('user_database_access').child(auth.uid).child($uid).child($db).exists()))"
-            },
-            "Settings": {
-              ".read": "data.parent().child('publicShareId').exists() || (auth != null && (auth.uid == $uid || root.child('user_database_access').child(auth.uid).child($uid).child($db).exists()))"
-            },
-            "_backups": {
-              "$backup_ts": {
-                ".read": "auth != null && auth.uid == $uid",
-                ".write": "auth != null && auth.uid == $uid"
+              ".indexOn": ["id", "teamId"],
+              "$seasonKey": {
+                ".validate": "newData.hasChild('id')"
               }
             }
           }
@@ -73,9 +77,11 @@
       }
     },
     "shared_databases": {
-      ".read": true,
-      ".write": "auth != null",
+      ".read": false,
+      ".write": false,
       "$publicId": {
+        ".read": true,
+        ".write": false,
         ".validate": "newData.hasChildren(['databasePath']) && newData.child('databasePath').isString()"
       }
     }

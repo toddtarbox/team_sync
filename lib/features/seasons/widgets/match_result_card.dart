@@ -25,7 +25,7 @@ class MatchResultCard {
     required Season season,
     required Game game,
   }) async {
-    await showDialog(
+    await showDialog<void>(
       context: context,
       builder: (context) => _MatchResultDialog(
         season: season,
@@ -71,8 +71,6 @@ class _MatchResultDialogState extends State<_MatchResultDialog> {
       // Card width is fixed at 800
       final screenWidth =
           MediaQuery.of(context).size.width * 0.9; // Dialog max width
-      final screenHeight = MediaQuery.of(context).size.height * 0.9 -
-          200; // Dialog max height minus header/footer buffer
 
       // Calculate scale based on width, but ensure it doesn't overflow height
       // The card height is variable but let's assume a reasonable minimum aspect ratio or base it on width primarily

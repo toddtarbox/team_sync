@@ -5,96 +5,47 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:team_sync/core/services/database_provider.dart';
+import 'package:team_sync/core/services/rtdb_query_helpers.dart';
 import 'package:team_sync/features/database_sharing/services/database_sharing_service.dart';
 
-/// Progress event emitted during data import operations.
-class ImportProgress {
-  final String table; // table name (Teams, Players, ...)
-  final int processed; // number processed so far
-  final int total; // total to process (if known)
-  final String stage; // 'reading', 'writing', 'done', 'error', 'cancelled'
-  final String? message; // optional message or error
+export 'package:team_sync/core/services/database_provider.dart';
 
-  ImportProgress({
-    required this.table,
-    required this.processed,
-    required this.total,
-    required this.stage,
-    this.message,
-  });
-}
-
-/// An abstract class that defines the interface for database operations.
-abstract class DatabaseProvider {
-  Future<bool> open(String path, {String? createWithSportId});
-  Future<bool> openFromPath(String path);
-  String get path;
-  Future<bool> get isImporting;
-  Future<void> close();
-  Future<List<String>> getAvailableDatabases({String? sportFilter});
-
-  /// Query rows under a path or table.
-  ///
-  /// Backwards-compatible: callers can still pass [table] + [where]/[whereArgs]/[orderBy]
-  /// which will be handled with a client-side filter when native queries aren't possible.
-  /// Preferred RTDB-style parameters: provide [path] (full RTDB path) and any of
-  /// [orderByChild], [equalTo], [startAt], [endAt], [limitToFirst], [limitToLast].
-  Future<List<Map<String, dynamic>>> query(String table,
-      {String? path,
-      String? where,
-      List<dynamic>? whereArgs,
-      String? orderBy,
-      String? orderByChild,
-      dynamic equalTo,
-      dynamic startAt,
-      dynamic endAt,
-      int? limitToFirst,
-      int? limitToLast});
-  Future<String?> insert(String table, Map<String, dynamic> data,
-      {String? key, String? path});
-
-  /// Update rows under a table or path. If [key] is provided, only that child is updated.
-  /// If [orderByChild] + [equalTo] are provided, they will be used as a native RTDB query
-  /// to locate children to update. Otherwise [where]/[whereArgs] fallback is used.
-  Future<void> update(String table, Map<String, dynamic> data,
-      {String? path,
-      String? key,
-      String? where,
-      List<dynamic>? whereArgs,
-      String? orderByChild,
-      dynamic equalTo});
-
-  /// Delete rows under a table or path. Accepts the same targeting options as [update].
-  Future<void> delete(String table,
-      {String? path,
-      String? key,
-      String? where,
-      List<dynamic>? whereArgs,
-      String? orderByChild,
-      dynamic equalTo});
-}
+/// Core tables kept synced locally on mobile/desktop for fast offline access.
+const List<String> _coreOfflineTables = ['Teams', 'Players', 'Games', 'Seasons'];
 
 /// Realtime Database provider using `firebase_database`.
 class FirebaseDBProvider implements DatabaseProvider {
-  final FirebaseDatabase _database = FirebaseDatabase.instance;
-  // Emits a DateTime when the currently-open database node receives a value event.
+  final FirebaseDatabase _database;
+  final void Function(bool connected)? _onConnectionStateChanged;
+  final VoidCallback? _onReconnect;
+
+  // Emits a DateTime when the currently-open database's `lastUpdated` changes.
   final StreamController<DateTime?> _updateController =
       StreamController<DateTime?>.broadcast();
   Stream<DateTime?> get updateStream => _updateController.stream;
 
   StreamSubscription<DatabaseEvent>? _dbValueSub;
+  StreamSubscription<DatabaseEvent>? _connectionSub;
 
-  FirebaseDBProvider() {
+  FirebaseDBProvider({
+    FirebaseDatabase? database,
+    void Function(bool connected)? onConnectionStateChanged,
+    VoidCallback? onReconnect,
+  })  : _database = database ?? FirebaseDatabase.instance,
+        _onConnectionStateChanged = onConnectionStateChanged,
+        _onReconnect = onReconnect {
     if (DatabaseService.isTest) return;
 
     // Listen to connection state from RTDB special location
     try {
       if (!kIsWeb && !DatabaseService.isTest) {
-        _database.ref('.info/connected').onValue.listen((event) {
+        _connectionSub =
+            _database.ref('.info/connected').onValue.listen((event) {
           final connected = (event.snapshot.value == true);
-          DatabaseService.instance._emitConnectionStateInternal(connected);
-          if (connected) DatabaseService.instance._clearPendingOnReconnect();
-        }, onError: (e) {
+          _onConnectionStateChanged?.call(connected);
+          if (connected) _onReconnect?.call();
+        }, onError: (Object e) {
           debugPrint('Connection state stream error: $e');
         });
       }
@@ -109,24 +60,6 @@ class FirebaseDBProvider implements DatabaseProvider {
   DataSnapshot? get dbSnapshot => _dbEvent?.snapshot;
   DataSnapshot? get dbDocumentSnapshot => dbSnapshot;
 
-  /// Validate that a path is safe for Firebase Realtime Database
-  /// Firebase paths cannot contain: . $ # [ ] or have empty components
-  bool _isValidFirebasePath(String path) {
-    if (path.isEmpty) return false;
-    if (path.contains('//')) return false; // Empty path component
-    if (path.contains('.')) return false;
-    if (path.contains('\$')) return false;
-    if (path.contains('#')) return false;
-    if (path.contains('[')) return false;
-    if (path.contains(']')) return false;
-    return true;
-  }
-
-  /// Get table name (no translation needed)
-  String _getTableName(String table) {
-    return table;
-  }
-
   String? _cachedPublicShareId;
 
   String? get publicShareId {
@@ -137,10 +70,41 @@ class FirebaseDBProvider implements DatabaseProvider {
     final data = snap.value as Map<dynamic, dynamic>?;
     if (data != null && data.containsKey('publicShareId')) {
       final id = data['publicShareId'];
-      // Handle both String and int types
       return id?.toString();
     }
     return null;
+  }
+
+  void _enableCoreKeepSynced(DatabaseReference dbRef) {
+    if (kIsWeb || DatabaseService.isTest) return;
+    for (final table in _coreOfflineTables) {
+      try {
+        unawaited(dbRef.child(table).keepSynced(true));
+      } catch (e) {
+        debugPrint('keepSynced failed for $table: $e');
+      }
+    }
+  }
+
+  Future<void> _subscribeToLastUpdated(DatabaseReference dbRef) async {
+    try {
+      await _dbValueSub?.cancel();
+      // Listen ONLY to `lastUpdated` instead of the entire database root
+      // to avoid downloading the full dataset on every row write.
+      _dbValueSub = dbRef.child('lastUpdated').onValue.listen((ev) {
+        final lu = ev.snapshot.value;
+        if (lu is int) {
+          _updateController
+              .add(DateTime.fromMillisecondsSinceEpoch(lu, isUtc: true));
+          return;
+        }
+        _updateController.add(DateTime.now().toUtc());
+      }, onError: (Object e) {
+        debugPrint('lastUpdated stream error: $e');
+      });
+    } catch (e) {
+      debugPrint('Failed to subscribe to lastUpdated events: $e');
+    }
   }
 
   @override
@@ -150,7 +114,7 @@ class FirebaseDBProvider implements DatabaseProvider {
       if (snap == null || !snap.exists) return false;
       final data = snap.value as Map<dynamic, dynamic>?;
       return (data?['isImporting'] == true);
-    } catch (e) {
+    } catch (_) {
       return false;
     }
   }
@@ -163,23 +127,19 @@ class FirebaseDBProvider implements DatabaseProvider {
   }
 
   Future<void> _getSubscriptionId() async {
-    // If already have a valid subscription ID, return early
-    if (_subscriptionId.isNotEmpty) {
-      return;
-    }
+    if (_subscriptionId.isNotEmpty) return;
 
     try {
-      if (FirebaseAuth.instance.currentUser == null) {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
         debugPrint('User must be signed in before accessing cloud database');
         return;
       }
 
-      final user = FirebaseAuth.instance.currentUser;
-      if (user != null && user.uid.isNotEmpty) {
+      if (user.uid.isNotEmpty) {
         _subscriptionId = user.uid;
         debugPrint('Subscription ID set to: $_subscriptionId');
 
-        // Register user in lookup table for sharing features
         if (user.email != null && !kIsWeb) {
           try {
             await DatabaseSharingService.instance.registerUserInLookup();
@@ -200,53 +160,40 @@ class FirebaseDBProvider implements DatabaseProvider {
   Future<List<String>> getAvailableDatabases({String? sportFilter}) async {
     await _getSubscriptionId();
 
-    // Validate that we have a valid subscription ID
     if (_subscriptionId.isEmpty) {
       debugPrint('getAvailableDatabases: No subscription ID available');
       return [];
     }
 
     final dbPath = 'subscriptionIds/$_subscriptionId/databases';
-    if (!_isValidFirebasePath(dbPath)) {
+    if (!isValidFirebasePath(dbPath)) {
       debugPrint('getAvailableDatabases: Invalid path: $dbPath');
       return [];
     }
 
-    // Get user's own databases
     final ref = _database.ref(dbPath);
     final snapshot = await ref.get();
     final ownDatabases = <String>[];
     if (snapshot.exists && snapshot.value != null) {
       final data = snapshot.value as Map<dynamic, dynamic>;
       data.forEach((key, value) {
-        // If we have a filter, check if the database matches
-        // If the database has no 'sportId', we assume it matches (compatibility)
-        // If it has a 'sportId', it must match the filter
         bool include = true;
         if (sportFilter != null && value is Map) {
-          // Treat databases with no sportId as 'soccer' (legacy databases)
           final dbSportId = value['sportId'] ?? 'soccer';
           if (dbSportId != sportFilter) {
             include = false;
           }
         }
-
         if (include) {
           ownDatabases.add(key.toString());
         }
       });
     }
 
-    // Get shared databases (for Pro users only)
     final sharedDatabases = <String>[];
     try {
       final shared = await DatabaseSharingService.instance.getSharedDatabases();
       for (final sharedDb in shared) {
-        // For shared databases, we might not have sport metadata readily available
-        // in the list unless we fetch it or it's included in the share record.
-        // For now, let's include them. Optimization would be to store sportId in share record.
-
-        // Add with prefix to distinguish from own databases
         final displayName =
             '${sharedDb['ownerEmail']} - ${sharedDb['databaseName']}';
         sharedDatabases.add(displayName);
@@ -262,19 +209,15 @@ class FirebaseDBProvider implements DatabaseProvider {
   Future<bool> open(String path, {String? createWithSportId}) async {
     await _getSubscriptionId();
 
-    // Validate that we have a valid subscription ID
     if (_subscriptionId.isEmpty) {
       debugPrint('open: No subscription ID available for path: $path');
       return false;
     }
 
-    // Construct the full path
     final dbPath = 'subscriptionIds/$_subscriptionId/databases/$path';
-
-    // Set _path to the full path so that queries use the correct location
     _path = dbPath;
 
-    if (!_isValidFirebasePath(dbPath)) {
+    if (!isValidFirebasePath(dbPath)) {
       debugPrint('open: Invalid Firebase path: $dbPath');
       return false;
     }
@@ -290,90 +233,41 @@ class FirebaseDBProvider implements DatabaseProvider {
       _dbEvent = await ref.once();
     }
 
-    // Ensure publicShareId exists, generating it if necessary.
-    _cachedPublicShareId = null; // Clear cache on open
-    if (publicShareId == null) {
-      // Auto-generate public share ID if missing
-      _cachedPublicShareId = await shareDatabase();
-    } else {
-      // Cache existing ID
-      _cachedPublicShareId = publicShareId;
-    }
+    // Public sharing is opt-in: only cache an existing publicShareId.
+    // Users must explicitly call shareDatabase() to make a database public.
+    _cachedPublicShareId = publicShareId;
 
-    // Listen for value events on the opened database node and emit update times.
-    try {
-      await _dbValueSub?.cancel();
-      _dbValueSub = ref.onValue.listen((ev) {
-        try {
-          final snap = ev.snapshot;
-          if (snap.exists && snap.value != null) {
-            final map = snap.value as dynamic;
-            // If 'lastUpdated' exists and is a numeric server-timestamp (ms since epoch), use it.
-            if (map is Map && map.containsKey('lastUpdated')) {
-              final lu = map['lastUpdated'];
-              if (lu is int) {
-                _updateController
-                    .add(DateTime.fromMillisecondsSinceEpoch(lu, isUtc: true));
-                return;
-              }
-            }
-          }
-        } catch (e) {
-          debugPrint(
-              'updateStream: failed to read lastUpdated from snapshot: $e');
-        }
-        // Fall back to local observed time
-        _updateController.add(DateTime.now().toUtc());
-      }, onError: (e) {
-        debugPrint('DB value stream error: $e');
-      });
-    } catch (e) {
-      debugPrint('Failed to subscribe to database value events: $e');
-    }
+    _enableCoreKeepSynced(ref);
+    await _subscribeToLastUpdated(ref);
 
     return !(await isImporting);
   }
 
   @override
   Future<bool> openFromPath(String path) async {
-    // Validate path is not empty and doesn't contain empty components
-    if (path.isEmpty) {
-      debugPrint('openFromPath: Empty path provided');
-      return false;
-    }
-
-    // Check for empty path components (consecutive slashes)
-    if (path.contains('//')) {
-      debugPrint('openFromPath: Invalid path with empty components: $path');
+    if (path.isEmpty || path.contains('//')) {
+      debugPrint('openFromPath: Invalid path: $path');
       return false;
     }
 
     final parts = path.split('/');
-
-    // Store the full path. This is critical for shared databases which use absolute paths.
-    // We do NOT want to truncate this to just the last segment.
     _path = path;
-    _cachedPublicShareId = null; // Clear cache on new open
+    _cachedPublicShareId = null;
 
-    // Try to extract subscription ID if relevant, but don't depend on it for pathing
-    // Expected format: subscriptionIds/{uid}/databases/{dbName}
     if (parts.length > 1 && parts[0] == 'subscriptionIds') {
       _subscriptionId = parts[1];
     }
 
-    // Validate subscription ID is not empty for subscription-based paths
     if (_subscriptionId.isEmpty &&
         parts.isNotEmpty &&
         parts[0] == 'subscriptionIds') {
       debugPrint(
           'openFromPath: Invalid subscription path - missing subscription ID: $path');
-      // We continue anyway as it might be a different structure, but log the warning
     }
 
     try {
       final ref = _database.ref(path);
 
-      // Check for public share ID first to verify access without reading entire DB
       try {
         debugPrint(
             '[DatabaseService] Checking publicShareId at $path/publicShareId');
@@ -383,56 +277,25 @@ class FirebaseDBProvider implements DatabaseProvider {
           _cachedPublicShareId = publicShareSnap.value?.toString();
         } else {
           debugPrint('[DatabaseService] publicShareId not found at $path');
-          // Fallback to checking full db existence if publicShareId is missing/not readable
-          // This might fail if we don't have root read access
           _dbEvent = await ref.once();
           if (_dbEvent?.snapshot.exists == false) {
             debugPrint('openFromPath: Database not found at path: $path');
             return false;
           }
-
-          // Database exists but publicShareId is missing. Generate it.
-          _cachedPublicShareId = await shareDatabase();
+          // Do NOT auto-generate publicShareId; sharing is opt-in.
         }
       } catch (e) {
         if (e is FirebaseException && e.code == 'permission-denied') {
           debugPrint(
-              'openFromPath: Permission denied reading publicShareId. Attempting to proceed blindly in case rules allow specific child access. Error: ${e.message}');
-          // We return true here to allow specific table queries (like Teams) to attempt their own reads, which might succeed if rules are granular.
+              'openFromPath: Permission denied reading publicShareId. Proceeding in case rules allow granular child access. Error: ${e.message}');
         } else {
           debugPrint('openFromPath: Error checking database existence: $e');
           return false;
         }
       }
 
-      // Subscribe to value events for this database path
-      try {
-        await _dbValueSub?.cancel();
-        _dbValueSub = ref.onValue.listen((ev) {
-          try {
-            final snap = ev.snapshot;
-            if (snap.exists && snap.value != null) {
-              final map = snap.value as dynamic;
-              if (map is Map && map.containsKey('lastUpdated')) {
-                final lu = map['lastUpdated'];
-                if (lu is int) {
-                  _updateController.add(
-                      DateTime.fromMillisecondsSinceEpoch(lu, isUtc: true));
-                  return;
-                }
-              }
-            }
-          } catch (e) {
-            debugPrint(
-                'updateStream: failed to read lastUpdated from snapshot: $e');
-          }
-          _updateController.add(DateTime.now().toUtc());
-        }, onError: (e) {
-          debugPrint('DB value stream error (from path): $e');
-        });
-      } catch (e) {
-        debugPrint('Failed to subscribe to database value events: $e');
-      }
+      _enableCoreKeepSynced(ref);
+      await _subscribeToLastUpdated(ref);
     } catch (e, stackTrace) {
       debugPrint('openFromPath: Error accessing path: $e');
       debugPrint('Stack trace: $stackTrace');
@@ -445,57 +308,47 @@ class FirebaseDBProvider implements DatabaseProvider {
   @override
   String get path => _path;
 
-  /// Get the current subscription ID (user ID who owns the database)
   String get subscriptionId => _subscriptionId;
 
   @override
   Future<void> close() async {
-    // Tear down any active subscriptions when provider is closed.
     await _dbValueSub?.cancel();
-    // don't close _updateController here because provider may be reused; keep it open
-    return;
+    _dbValueSub = null;
+    await _connectionSub?.cancel();
+    _connectionSub = null;
+  }
+
+  String? _resolveNodePath(String table, String? path) {
+    if (path != null && path.isNotEmpty) return path;
+    if (_path.isNotEmpty) return '$_path/$table';
+    final snap = dbDocumentSnapshot;
+    if (snap != null && snap.exists) return '${snap.ref.path}/$table';
+    return null;
   }
 
   @override
-  Future<List<Map<String, dynamic>>> query(String table,
-      {String? path,
-      String? where,
-      List<dynamic>? whereArgs,
-      String? orderBy,
-      String? orderByChild,
-      dynamic equalTo,
-      dynamic startAt,
-      dynamic endAt,
-      int? limitToFirst,
-      int? limitToLast}) async {
-    // Get table name
-    final translatedTable = _getTableName(table);
-
-    // Determine the base path for this query
-    String nodePath;
-    if (path != null && path.isNotEmpty) {
-      nodePath = path;
-    } else if (_path.isNotEmpty) {
-      // Use the open database path
-      nodePath = '$_path/$translatedTable';
-    } else {
-      // Fallback to snapshot path if available (old behavior)
-      final snap = dbDocumentSnapshot;
-      if (snap != null && snap.exists) {
-        nodePath = '${snap.ref.path}/$translatedTable';
-      } else {
-        // No path context available
-        return [];
-      }
-    }
+  Future<List<Map<String, dynamic>>> query(
+    String table, {
+    String? path,
+    String? where,
+    List<dynamic>? whereArgs,
+    String? orderBy,
+    String? orderByChild,
+    dynamic equalTo,
+    dynamic startAt,
+    dynamic endAt,
+    int? limitToFirst,
+    int? limitToLast,
+  }) async {
+    final nodePath = _resolveNodePath(table, path);
+    if (nodePath == null) return [];
 
     final ref = _database.ref(nodePath);
 
-    // If caller provided RTDB-style args, build a native Query
     Query? q;
-    if (orderByChild != null) q = ref.orderByChild(orderByChild);
-    if (orderByChild == null && orderBy != null && orderBy.trim().isNotEmpty) {
-      // prefer orderByChild if provided; otherwise try to use the orderBy field
+    if (orderByChild != null) {
+      q = ref.orderByChild(orderByChild);
+    } else if (orderBy != null && orderBy.trim().isNotEmpty) {
       final parts = orderBy.trim().split(RegExp(r'\s+'));
       q = ref.orderByChild(parts[0]);
     }
@@ -510,54 +363,12 @@ class FirebaseDBProvider implements DatabaseProvider {
       try {
         final qsnap = await q.get();
         if (!qsnap.exists || qsnap.value == null) return [];
-        final val = qsnap.value;
-        final List<Map<String, dynamic>> rows = [];
-        if (val is List) {
-          for (final e in val) {
-            if (e == null) continue;
-            if (e is Map) rows.add(Map<String, dynamic>.from(e));
-          }
-        } else if (val is Map) {
-          for (final entry in val.entries) {
-            final v = entry.value;
-            if (v is Map) {
-              // Use more robust map conversion that preserves all fields
-              final m = <String, dynamic>{};
-              v.forEach((key, value) {
-                m[key.toString()] = value;
-              });
-              m['_key'] = entry.key.toString();
-              rows.add(m);
-            }
-          }
-        }
-
-        // If caller asked for a different orderBy (SQL style), apply local sort
-        if (orderBy != null && orderBy.trim().isNotEmpty) {
-          final parts = orderBy.trim().split(RegExp(r'\s+'));
-          final orderField = parts[0];
-          final desc = parts.length > 1 && parts[1].toUpperCase() == 'DESC';
-
-          rows.sort((a, b) {
-            final av = a[orderField];
-            final bv = b[orderField];
-            if (av == null && bv == null) return 0;
-            if (av == null) return desc ? 1 : -1;
-            if (bv == null) return desc ? -1 : 1;
-            if (av is num && bv is num) {
-              return desc ? bv.compareTo(av) : av.compareTo(bv);
-            }
-            final as = av.toString();
-            final bs = bv.toString();
-            return desc ? bs.compareTo(as) : as.compareTo(bs);
-          });
-        }
-
+        final rows = normalizeRtdbRows(qsnap.value);
+        applyOrderBySort(rows, orderBy);
         return rows;
       } catch (e, st) {
         debugPrint(
             'RTDB native query failed for $nodePath, falling back to full read: $e\n$st');
-        // fall through
       }
     }
 
@@ -565,99 +376,25 @@ class FirebaseDBProvider implements DatabaseProvider {
     final snapshot = await ref.get();
     if (!snapshot.exists || snapshot.value == null) return [];
 
-    final value = snapshot.value;
-    final List<Map<String, dynamic>> rows = [];
-
-    if (value is List) {
-      for (final e in value) {
-        if (e == null) continue;
-        if (e is Map) {
-          final m = <String, dynamic>{};
-          e.forEach((key, value) {
-            m[key.toString()] = value;
-          });
-          rows.add(m);
-        }
-      }
-    } else if (value is Map) {
-      for (final entry in value.entries) {
-        final v = entry.value;
-        if (v is Map) {
-          final m = <String, dynamic>{};
-          v.forEach((key, value) {
-            m[key.toString()] = value;
-          });
-          m['_key'] = entry.key.toString();
-          rows.add(m);
-        }
-      }
-    } else {
-      return [];
-    }
-
-    // Apply simple WHERE filtering: supports patterns like 'field1=? AND field2=?'
-    if (where != null &&
-        where.trim().isNotEmpty &&
-        whereArgs != null &&
-        whereArgs.isNotEmpty) {
-      final fields = where.split(RegExp(r'\s+AND\s+', caseSensitive: false));
-      final parsedFields = fields.map((f) {
-        var field = f.trim();
-        field = field.replaceAll(RegExp(r'=\s*\?'), '').trim();
-        return field;
-      }).toList(growable: false);
-
-      rows.retainWhere((row) {
-        for (var i = 0; i < parsedFields.length; i++) {
-          final field = parsedFields[i];
-          final expected = (i < whereArgs.length) ? whereArgs[i] : null;
-          final actual = row.containsKey(field) ? row[field] : null;
-          if (expected == null) {
-            if (actual != null) return false;
-          } else {
-            if (actual != expected) return false;
-          }
-        }
-        return true;
-      });
-    }
-
-    // Apply orderBy if present. Supports 'field', 'field ASC', 'field DESC'
-    if (orderBy != null && orderBy.trim().isNotEmpty) {
-      final parts = orderBy.trim().split(RegExp(r'\s+'));
-      final orderField = parts[0];
-      final desc = parts.length > 1 && parts[1].toUpperCase() == 'DESC';
-
-      rows.sort((a, b) {
-        final av = a[orderField];
-        final bv = b[orderField];
-        if (av == null && bv == null) return 0;
-        if (av == null) return desc ? 1 : -1;
-        if (bv == null) return desc ? -1 : 1;
-        if (av is num && bv is num) {
-          return desc ? bv.compareTo(av) : av.compareTo(bv);
-        }
-        final as = av.toString();
-        final bs = bv.toString();
-        return desc ? bs.compareTo(as) : as.compareTo(bs);
-      });
-    }
-
+    final rows = normalizeRtdbRows(snapshot.value);
+    applyWhereFilter(rows, where, whereArgs);
+    applyOrderBySort(rows, orderBy);
     return rows;
   }
 
   @override
-  Future<String?> insert(String table, Map<String, dynamic> data,
-      {String? key, String? path}) async {
+  Future<String?> insert(
+    String table,
+    Map<String, dynamic> data, {
+    String? key,
+    String? path,
+  }) async {
     final snap = dbDocumentSnapshot;
     if (snap == null || !snap.exists) return null;
 
-    // Get table name
-    final translatedTable = _getTableName(table);
-
     final nodePath = (path != null && path.isNotEmpty)
         ? path
-        : '${snap.ref.path}/$translatedTable'; // Use nested path
+        : '${snap.ref.path}/$table';
     final collectionRef = _database.ref(nodePath);
     if (key != null && key.isNotEmpty) {
       await collectionRef.child(key).set(data);
@@ -669,26 +406,25 @@ class FirebaseDBProvider implements DatabaseProvider {
   }
 
   @override
-  Future<void> update(String table, Map<String, dynamic> data,
-      {String? path,
-      String? key,
-      String? where,
-      List<dynamic>? whereArgs,
-      String? orderByChild,
-      dynamic equalTo}) async {
+  Future<void> update(
+    String table,
+    Map<String, dynamic> data, {
+    String? path,
+    String? key,
+    String? where,
+    List<dynamic>? whereArgs,
+    String? orderByChild,
+    dynamic equalTo,
+  }) async {
     final snap = dbDocumentSnapshot;
     if (snap == null || !snap.exists) return;
 
-    // Get table name
-    final translatedTable = _getTableName(table);
-
     final nodePath = (path != null && path.isNotEmpty)
         ? path
-        : '${snap.ref.path}/$translatedTable'; // Use nested path
+        : '${snap.ref.path}/$table';
     final collectionRef = _database.ref(nodePath);
 
     if (key != null && key.isNotEmpty) {
-      // Try treating key as the RTDB child key first
       try {
         final childSnap = await collectionRef.child(key).get();
         if (childSnap.exists) {
@@ -697,124 +433,95 @@ class FirebaseDBProvider implements DatabaseProvider {
               .update(Map<String, dynamic>.from(data));
           return;
         }
-      } catch (e) {
-        // Continue to fallback below
+      } catch (_) {
+        // Continue to id-field fallback below
       }
 
-      // Fallback: caller likely passed the object's `id` field. Try to find children
-      // where child.id == key (or numeric equivalent) and update them.
-      dynamic parsedKey = key;
-      final asInt = int.tryParse(key);
-      if (asInt != null) parsedKey = asInt;
+      final parsedKey = int.tryParse(key) ?? key;
       try {
         final q = collectionRef.orderByChild('id').equalTo(parsedKey);
-        final snap = await q.get();
-        if (snap.exists && snap.value != null) {
-          final map = snap.value as Map<dynamic, dynamic>;
+        final idSnap = await q.get();
+        if (idSnap.exists && idSnap.value != null) {
+          final map = idSnap.value as Map<dynamic, dynamic>;
           for (final entry in map.entries) {
-            final childKey = entry.key.toString();
             await collectionRef
-                .child(childKey)
+                .child(entry.key.toString())
                 .update(Map<String, dynamic>.from(data));
           }
-          return;
         }
-      } catch (e) {
+      } catch (_) {
         // ignore fallback failures
       }
       return;
     }
-    // If orderByChild + equalTo provided, use native query to find matching children
+
     if (orderByChild != null && equalTo != null) {
       final q = collectionRef.orderByChild(orderByChild).equalTo(equalTo);
       final snapshot = await q.get();
       if (!snapshot.exists || snapshot.value == null) return;
       final map = snapshot.value as Map<dynamic, dynamic>;
       for (final entry in map.entries) {
-        final childKey = entry.key.toString();
         await collectionRef
-            .child(childKey)
+            .child(entry.key.toString())
             .update(Map<String, dynamic>.from(data));
       }
       return;
     }
 
-    // Fallback: full read + local filter using where/whereArgs
     final items = await collectionRef.get();
     if (!items.exists || items.value == null) return;
     final map = items.value as Map<dynamic, dynamic>;
     for (final entry in map.entries) {
-      final childKey = entry.key.toString();
       final itemMap = entry.value as Map<dynamic, dynamic>;
-      var matches = true;
-      if (where != null && whereArgs != null && whereArgs.isNotEmpty) {
-        final fields = where.split(RegExp(r'\s+AND\s+', caseSensitive: false));
-        int index = 0;
-        for (var f in fields) {
-          final field = f.replaceAll(RegExp(r'=\s*\?'), '').trim();
-          final expected = whereArgs[index++];
-          if (itemMap[field] != expected) {
-            matches = false;
-            break;
-          }
-        }
-      }
-      if (matches) {
+      if (rowMatchesWhere(itemMap, where, whereArgs)) {
         await collectionRef
-            .child(childKey)
+            .child(entry.key.toString())
             .update(Map<String, dynamic>.from(data));
       }
     }
   }
 
   @override
-  Future<void> delete(String table,
-      {String? path,
-      String? key,
-      String? where,
-      List<dynamic>? whereArgs,
-      String? orderByChild,
-      dynamic equalTo}) async {
+  Future<void> delete(
+    String table, {
+    String? path,
+    String? key,
+    String? where,
+    List<dynamic>? whereArgs,
+    String? orderByChild,
+    dynamic equalTo,
+  }) async {
     final snap = dbDocumentSnapshot;
     if (snap == null || !snap.exists) return;
 
-    // Get table name
-    final translatedTable = _getTableName(table);
-
     final nodePath = (path != null && path.isNotEmpty)
         ? path
-        : '${snap.ref.path}/$translatedTable'; // Use nested path
+        : '${snap.ref.path}/$table';
     final collectionRef = _database.ref(nodePath);
 
     if (key != null && key.isNotEmpty) {
-      // Try direct child key first
       try {
         final childSnap = await collectionRef.child(key).get();
         if (childSnap.exists) {
           await collectionRef.child(key).remove();
           return;
         }
-      } catch (e) {
-        // fall through to fallback
+      } catch (_) {
+        // Continue to id-field fallback below
       }
 
-      // Fallback: treat key as an 'id' field value and delete matching children
-      dynamic parsedKey = key;
-      final asInt = int.tryParse(key);
-      if (asInt != null) parsedKey = asInt;
+      final parsedKey = int.tryParse(key) ?? key;
       try {
         final q = collectionRef.orderByChild('id').equalTo(parsedKey);
-        final snap = await q.get();
-        if (snap.exists && snap.value != null) {
-          final map = snap.value as Map<dynamic, dynamic>;
+        final idSnap = await q.get();
+        if (idSnap.exists && idSnap.value != null) {
+          final map = idSnap.value as Map<dynamic, dynamic>;
           for (final entry in map.entries) {
-            final childKey = entry.key.toString();
-            await collectionRef.child(childKey).remove();
+            await collectionRef.child(entry.key.toString()).remove();
           }
-          return;
         }
-      } catch (e) {
-        // ignore
+      } catch (_) {
+        // ignore fallback failures
       }
       return;
     }
@@ -825,54 +532,34 @@ class FirebaseDBProvider implements DatabaseProvider {
       if (!snapshot.exists || snapshot.value == null) return;
       final map = snapshot.value as Map<dynamic, dynamic>;
       for (final entry in map.entries) {
-        final childKey = entry.key.toString();
-        await collectionRef.child(childKey).remove();
+        await collectionRef.child(entry.key.toString()).remove();
       }
       return;
     }
 
-    // Fallback: full read + local filter
     final items = await collectionRef.get();
     if (!items.exists || items.value == null) return;
     final map = items.value as Map<dynamic, dynamic>;
     for (final entry in map.entries) {
-      final childKey = entry.key.toString();
       final itemMap = entry.value as Map<dynamic, dynamic>;
-      var matches = true;
-      if (where != null && whereArgs != null && whereArgs.isNotEmpty) {
-        final fields = where.split(RegExp(r'\s+AND\s+', caseSensitive: false));
-        int index = 0;
-        for (var f in fields) {
-          final field = f.replaceAll(RegExp(r'=\s*\?'), '').trim();
-          final expected = whereArgs[index++];
-          if (itemMap[field] != expected) {
-            matches = false;
-            break;
-          }
-        }
-      }
-      if (matches) {
-        await collectionRef.child(childKey).remove();
+      if (rowMatchesWhere(itemMap, where, whereArgs)) {
+        await collectionRef.child(entry.key.toString()).remove();
       }
     }
   }
 
   /// Create or return a public share ID for this database.
   Future<String?> shareDatabase() async {
-    // If a publicShareId already exists, return it. Otherwise generate a
-    // new unique 6-digit id, write it to the database document, and return it.
     final doc = dbDocumentSnapshot;
     if (doc == null) return null;
 
     final data = doc.value as Map<dynamic, dynamic>?;
     if (data != null && data.containsKey('publicShareId')) {
-      // Handle both String and int types from Firebase
       final id = data['publicShareId'];
       return id?.toString();
     }
 
-    // Generate a random 6-digit id and ensure it doesn't collide with existing mapping.
-    final random = Random();
+    final random = Random.secure();
     final rt = FirebaseDatabase.instance;
     String publicId = '';
     const int maxAttempts = 10;
@@ -881,12 +568,9 @@ class FirebaseDBProvider implements DatabaseProvider {
       try {
         final mapSnap = await rt.ref('shared_databases/$publicId').get();
         if (!mapSnap.exists) {
-          // No mapping yet — we can use this id.
           break;
         }
       } catch (e) {
-        // If we can't read the mapping path, break and attempt to use the id.
-        // It's better to proceed than to block sharing completely.
         debugPrint('shareDatabase: failed to check mapping for $publicId: $e');
         break;
       }
@@ -894,38 +578,27 @@ class FirebaseDBProvider implements DatabaseProvider {
     }
 
     if (publicId.isEmpty) {
-      // Fallback: generate a timestamp-based id to avoid collisions.
       publicId = DateTime.now().toUtc().millisecondsSinceEpoch.toString();
     }
 
-    // Persist the publicShareId on the database document itself. Then confirm
-    // that the top-level mapping (/shared_databases/<id>) points to our
-    // databasePath. If a collision is detected (mapping points elsewhere),
-    // remove the written publicShareId and retry.
     final databasePath = _path;
     const int verifyAttempts = 5;
     for (int verify = 0; verify < verifyAttempts; verify++) {
       try {
         await _database.ref(databasePath).update({'publicShareId': publicId});
-
-        // Give the Cloud Function a short moment to write the top-level mapping.
-        await Future.delayed(const Duration(milliseconds: 300));
+        await Future<void>.delayed(const Duration(milliseconds: 300));
 
         final mapSnap = await rt.ref('shared_databases/$publicId').get();
         if (!mapSnap.exists || mapSnap.value == null) {
-          // mapping not present yet; retry a few times
-          await Future.delayed(const Duration(milliseconds: 200));
+          await Future<void>.delayed(const Duration(milliseconds: 200));
           continue;
         }
 
         final mapVal = mapSnap.value;
         if (mapVal is Map && mapVal['databasePath'] == databasePath) {
-          // Success: mapping points to our database
-          return publicId;
+          return _cachedPublicShareId = publicId;
         }
 
-        // Collision detected: mapping points to a different database.
-        // Clean up our tentative publicShareId and try another id.
         try {
           await _database.ref(databasePath).update({'publicShareId': null});
         } catch (e) {
@@ -933,16 +606,13 @@ class FirebaseDBProvider implements DatabaseProvider {
               'shareDatabase: failed to clear collided publicShareId: $e');
         }
         publicId = '';
-        // Fall through to outer generation loop by breaking here.
         break;
       } catch (e) {
         debugPrint(
             'shareDatabase: verification attempt failed for $publicId: $e');
-        // Continue verification attempts
       }
     }
 
-    // If verification failed or collision occurred, signal failure by returning null.
     if (publicId.isEmpty) {
       debugPrint('shareDatabase: could not obtain a unique publicShareId');
       return null;
@@ -950,14 +620,10 @@ class FirebaseDBProvider implements DatabaseProvider {
     return _cachedPublicShareId = publicId;
   }
 
-  /// Open a database by a public share id. Since we store `publicShareId` on the
-  /// database document itself, scan the `subscriptionIds` tree to find a matching
-  /// database. This is an infrequent operation so scanning is acceptable.
+  /// Open a database by a public share id via `/shared_databases/<id>`.
   Future<bool> openFromId(String id) async {
     final rt = FirebaseDatabase.instance;
 
-    // Resolve the public id using the top-level mapping maintained by Cloud Functions:
-    // /shared_databases/<id> => { databasePath }
     try {
       final currentUser = FirebaseAuth.instance.currentUser;
       debugPrint(
@@ -967,29 +633,20 @@ class FirebaseDBProvider implements DatabaseProvider {
       if (mapSnap.exists && mapSnap.value != null) {
         final mapVal = mapSnap.value;
         if (mapVal is Map && mapVal['databasePath'] != null) {
-          final path = mapVal['databasePath'].toString();
-          debugPrint('openFromId: resolved publicId $id to path $path');
-          // For public shares, the path is usually absolute (subscriptionIds/uid/databases/dbName)
-          // We need to use openFromPath to handle this correctly as 'open' expects a relative path.
-          return await openFromPath(path);
-        } else {
-          debugPrint(
-              '[DatabaseService] openFromId: mapVal is invalid or missing databasePath: $mapVal');
+          final resolvedPath = mapVal['databasePath'].toString();
+          debugPrint('openFromId: resolved publicId $id to path $resolvedPath');
+          return await openFromPath(resolvedPath);
         }
-      } else {
-        debugPrint(
-            '[DatabaseService] openFromId: mapSnap does not exist for id $id');
       }
     } catch (e) {
       debugPrint('openFromId: failed to read shared_databases/$id: $e');
     }
 
-    // If mapping is missing, return false (no scanning fallback).
     return false;
   }
 }
 
-/// Singleton service that delegates to a DatabaseProvider.
+/// Singleton service that delegates to a [DatabaseProvider].
 class DatabaseService {
   static bool isTest = false;
   static DatabaseService? _instance;
@@ -997,24 +654,20 @@ class DatabaseService {
       _instance ??= DatabaseService._internal();
   late DatabaseProvider _provider;
 
-  // Connection status stream: true = connected, false = disconnected
   final StreamController<bool> _connectionController =
       StreamController<bool>.broadcast();
   Stream<bool> get connectionState => _connectionController.stream;
 
-  // Pending write operations counter
   int _pendingWrites = 0;
   final StreamController<int> _pendingController =
       StreamController<int>.broadcast();
   Stream<int> get pendingWrites => _pendingController.stream;
 
-  // Last sync timestamp stream (null when never synced)
   DateTime? _lastSyncTime;
   final StreamController<DateTime?> _lastSyncController =
       StreamController<DateTime?>.broadcast();
   Stream<DateTime?> get lastSync => _lastSyncController.stream;
 
-  /// Stream emitting observed database update times (useful for web read-only viewers).
   Stream<DateTime?> get databaseUpdates {
     if (_provider is FirebaseDBProvider) {
       return (_provider as FirebaseDBProvider).updateStream;
@@ -1057,13 +710,11 @@ class DatabaseService {
 
   bool _connected = false;
 
-  // keep compatibility: internal emitter is _emitConnectionStateInternal
-  void _emitConnectionStateInternal(bool v) {
+  void _handleConnectionStateChanged(bool v) {
     _connected = v;
     _connectionController.add(v);
     if (v) {
-      // on connect, update last sync time
-      _setLastSync(DateTime.now());
+      unawaited(_setLastSync(DateTime.now()));
     }
   }
 
@@ -1077,17 +728,22 @@ class DatabaseService {
   void _decrementPending() {
     if (_pendingWrites > 0) _pendingWrites--;
     _emitPending();
-    // If we've drained pending writes and are connected, update last sync
     if (_pendingWrites == 0 && _connected) {
-      _setLastSync(DateTime.now());
+      unawaited(_setLastSync(DateTime.now()));
     }
   }
 
   void _clearPendingOnReconnect() {
-    // When reconnected, the client will have flushed queued writes; reset counter.
     _pendingWrites = 0;
     _emitPending();
-    _setLastSync(DateTime.now());
+    unawaited(_setLastSync(DateTime.now()));
+  }
+
+  FirebaseDBProvider _createFirebaseProvider() {
+    return FirebaseDBProvider(
+      onConnectionStateChanged: _handleConnectionStateChanged,
+      onReconnect: _clearPendingOnReconnect,
+    );
   }
 
   String? get publicShareId {
@@ -1100,9 +756,8 @@ class DatabaseService {
   }
 
   DatabaseService._internal() {
-    _provider = FirebaseDBProvider();
-    // Load persisted last-sync timestamp (non-blocking)
-    _loadLastSyncFromPrefs();
+    _provider = _createFirebaseProvider();
+    unawaited(_loadLastSyncFromPrefs());
   }
 
   void setProvider(DatabaseProvider provider) {
@@ -1114,13 +769,11 @@ class DatabaseService {
   Future<void> importToCloud() async {
     if (_provider is FirebaseDBProvider || await isImporting) return;
 
-    final cloudProvider = FirebaseDBProvider();
-
+    final cloudProvider = _createFirebaseProvider();
     final cloudDbName = _provider.path.split('/').last;
     await cloudProvider.open(cloudDbName);
 
     const tablesToMigrate = ['Teams', 'Seasons', 'Players', 'Games', 'Events'];
-
     await cloudProvider.set({'isImporting': true});
 
     for (final table in tablesToMigrate) {
@@ -1128,14 +781,12 @@ class DatabaseService {
       final dataToMigrate = await _provider.query(table);
 
       debugPrint('Migrating table: $table - ${dataToMigrate.length} rows');
-      final rowMigrationPromises = dataToMigrate.map((row) async {
-        await cloudProvider.insert(table, row);
-      });
-      await Future.wait(rowMigrationPromises);
+      await Future.wait(
+        dataToMigrate.map((row) => cloudProvider.insert(table, row)),
+      );
     }
 
     await cloudProvider.set({'isImporting': false});
-
     await _provider.close();
     setProvider(cloudProvider);
 
@@ -1147,15 +798,13 @@ class DatabaseService {
 
   Future<bool> openFromPath(String path) async {
     if (_provider is! FirebaseDBProvider && !DatabaseService.isTest) {
-      setProvider(FirebaseDBProvider());
+      setProvider(_createFirebaseProvider());
     }
     return await _provider.openFromPath(path);
   }
 
   String get path => _provider.path;
 
-  /// Get the current subscription ID (user ID who owns the database)
-  /// Returns empty string if not using FirebaseDBProvider or if no subscription
   String get subscriptionId {
     if (_provider is FirebaseDBProvider) {
       return (_provider as FirebaseDBProvider).subscriptionId;
@@ -1163,9 +812,6 @@ class DatabaseService {
     return '';
   }
 
-  /// Get the full database path for Cloud Functions
-  /// Returns path like: subscriptionIds/[uid]/databases/[dbname]
-  /// Returns empty string if not available
   String get fullDatabasePath {
     if (_provider is! FirebaseDBProvider) return '';
     final subId = subscriptionId;
@@ -1179,31 +825,39 @@ class DatabaseService {
   Future<List<String>> getAvailableDatabases({String? sportFilter}) async =>
       await _provider.getAvailableDatabases(sportFilter: sportFilter);
 
-  Future<List<Map<String, dynamic>>> query(String table,
-          {String? path,
-          String? where,
-          List<dynamic>? whereArgs,
-          String? orderBy,
-          String? orderByChild,
-          dynamic equalTo,
-          dynamic startAt,
-          dynamic endAt,
-          int? limitToFirst,
-          int? limitToLast}) async =>
-      await _provider.query(table,
-          path: path,
-          where: where,
-          whereArgs: whereArgs,
-          orderBy: orderBy,
-          orderByChild: orderByChild,
-          equalTo: equalTo,
-          startAt: startAt,
-          endAt: endAt,
-          limitToFirst: limitToFirst,
-          limitToLast: limitToLast);
+  Future<List<Map<String, dynamic>>> query(
+    String table, {
+    String? path,
+    String? where,
+    List<dynamic>? whereArgs,
+    String? orderBy,
+    String? orderByChild,
+    dynamic equalTo,
+    dynamic startAt,
+    dynamic endAt,
+    int? limitToFirst,
+    int? limitToLast,
+  }) async =>
+      await _provider.query(
+        table,
+        path: path,
+        where: where,
+        whereArgs: whereArgs,
+        orderBy: orderBy,
+        orderByChild: orderByChild,
+        equalTo: equalTo,
+        startAt: startAt,
+        endAt: endAt,
+        limitToFirst: limitToFirst,
+        limitToLast: limitToLast,
+      );
 
-  Future<String?> insert(String table, Map<String, dynamic> data,
-      {String? key, String? path}) async {
+  Future<String?> insert(
+    String table,
+    Map<String, dynamic> data, {
+    String? key,
+    String? path,
+  }) async {
     _incrementPending();
     try {
       return await _provider.insert(table, data, key: key, path: path);
@@ -1212,43 +866,53 @@ class DatabaseService {
     }
   }
 
-  Future<void> update(String table, Map<String, dynamic> data,
-      {String? path,
-      String? key,
-      String? where,
-      List<dynamic>? whereArgs,
-      String? orderByChild,
-      dynamic equalTo}) async {
+  Future<void> update(
+    String table,
+    Map<String, dynamic> data, {
+    String? path,
+    String? key,
+    String? where,
+    List<dynamic>? whereArgs,
+    String? orderByChild,
+    dynamic equalTo,
+  }) async {
     _incrementPending();
     try {
-      await _provider.update(table, data,
-          path: path,
-          key: key,
-          where: where,
-          whereArgs: whereArgs,
-          orderByChild: orderByChild,
-          equalTo: equalTo);
+      await _provider.update(
+        table,
+        data,
+        path: path,
+        key: key,
+        where: where,
+        whereArgs: whereArgs,
+        orderByChild: orderByChild,
+        equalTo: equalTo,
+      );
     } finally {
       _decrementPending();
     }
   }
 
-  Future<void> delete(String table,
-      {String? path,
-      String? key,
-      String? where,
-      List<dynamic>? whereArgs,
-      String? orderByChild,
-      dynamic equalTo}) async {
+  Future<void> delete(
+    String table, {
+    String? path,
+    String? key,
+    String? where,
+    List<dynamic>? whereArgs,
+    String? orderByChild,
+    dynamic equalTo,
+  }) async {
     _incrementPending();
     try {
-      await _provider.delete(table,
-          path: path,
-          key: key,
-          where: where,
-          whereArgs: whereArgs,
-          orderByChild: orderByChild,
-          equalTo: equalTo);
+      await _provider.delete(
+        table,
+        path: path,
+        key: key,
+        where: where,
+        whereArgs: whereArgs,
+        orderByChild: orderByChild,
+        equalTo: equalTo,
+      );
     } finally {
       _decrementPending();
     }
@@ -1265,18 +929,17 @@ class DatabaseService {
     if (DatabaseService.isTest) {
       return await _provider.open(id);
     }
-    if (_provider is! FirebaseDBProvider) setProvider(FirebaseDBProvider());
+    if (_provider is! FirebaseDBProvider) {
+      setProvider(_createFirebaseProvider());
+    }
     return await (_provider as FirebaseDBProvider).openFromId(id);
   }
 
-  /// Open a shared database by owner and database name.
-  /// Returns true if the database was opened successfully and user has access.
   Future<bool> openSharedDatabase(String ownerId, String databaseName) async {
     if (_provider is! FirebaseDBProvider) {
-      setProvider(FirebaseDBProvider());
+      setProvider(_createFirebaseProvider());
     }
 
-    // Check if user has access
     final accessLevel = await DatabaseSharingService.instance
         .checkDatabaseAccess(ownerId, databaseName);
 
@@ -1286,10 +949,7 @@ class DatabaseService {
       return false;
     }
 
-    // Construct the path to the shared database
     final sharedDbPath = 'subscriptionIds/$ownerId/databases/$databaseName';
-
-    // Open the database
     final opened =
         await (_provider as FirebaseDBProvider).openFromPath(sharedDbPath);
 
@@ -1301,12 +961,10 @@ class DatabaseService {
     return opened;
   }
 
-  /// Get information about shared databases available to the current user.
   Future<List<Map<String, dynamic>>> getSharedDatabasesInfo() async {
     return await DatabaseSharingService.instance.getSharedDatabases();
   }
 
-  /// Grant access to the current database to another user (Pro only).
   Future<bool> shareDatabaseWithUser(String userEmail,
       {String accessLevel = 'read'}) async {
     if (_provider is! FirebaseDBProvider) {
@@ -1320,12 +978,7 @@ class DatabaseService {
       return false;
     }
 
-    // Extract database name from path
-    String databaseName = dbPath;
-    if (dbPath.contains('/')) {
-      databaseName = dbPath.split('/').last;
-    }
-
+    final databaseName = dbPath.contains('/') ? dbPath.split('/').last : dbPath;
     return await DatabaseSharingService.instance.grantDatabaseAccess(
       databaseName,
       userEmail,
@@ -1333,7 +986,6 @@ class DatabaseService {
     );
   }
 
-  /// Revoke access to the current database from a user (Pro only).
   Future<bool> unshareDatabaseFromUser(String userEmail) async {
     if (_provider is! FirebaseDBProvider) {
       debugPrint('unshareDatabaseFromUser: Can only manage cloud databases');
@@ -1346,19 +998,13 @@ class DatabaseService {
       return false;
     }
 
-    // Extract database name from path
-    String databaseName = dbPath;
-    if (dbPath.contains('/')) {
-      databaseName = dbPath.split('/').last;
-    }
-
+    final databaseName = dbPath.contains('/') ? dbPath.split('/').last : dbPath;
     return await DatabaseSharingService.instance.revokeDatabaseAccess(
       databaseName,
       userEmail,
     );
   }
 
-  /// Get list of users who have access to the current database.
   Future<List<Map<String, dynamic>>> getDatabaseAccessList() async {
     if (_provider is! FirebaseDBProvider) {
       debugPrint('getDatabaseAccessList: Can only manage cloud databases');
@@ -1371,12 +1017,7 @@ class DatabaseService {
       return [];
     }
 
-    // Extract database name from path
-    String databaseName = dbPath;
-    if (dbPath.contains('/')) {
-      databaseName = dbPath.split('/').last;
-    }
-
+    final databaseName = dbPath.contains('/') ? dbPath.split('/').last : dbPath;
     return await DatabaseSharingService.instance
         .getDatabaseAccessList(databaseName);
   }

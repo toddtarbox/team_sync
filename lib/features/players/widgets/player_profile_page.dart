@@ -400,7 +400,10 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
                     final isWideScreen = constraints.maxWidth > 900;
 
                     // Build the avatar header section
-                    final avatarSection = _buildHeroHeader(currentSeason);
+                    final avatarSection = _buildHeroHeader(
+                      currentSeason,
+                      maxHeight: constraints.maxHeight,
+                    );
 
                     // Two-column layout with right panel extending full height
                     if (isWideScreen && _showHighlights) {
@@ -660,7 +663,7 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
 
     // Navigate to fullscreen highlight reel
     await Navigator.of(context).push(
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (context) => HighlightReelPlayer(
           awards: awards,
           highlights: allHighlights,
@@ -688,7 +691,7 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
 
     if (!mounted) return;
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (context) => Dialog(
         child: SizedBox(
@@ -785,15 +788,19 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
     );
   }
 
-  Widget _buildHeroHeader(Season? season) {
+  Widget _buildHeroHeader(Season? season, {double? maxHeight}) {
     // If we have an action photo, use it as background
     // Otherwise use a gradient based on team colors if available
     final String? actionPhoto = widget.player.actionPhoto;
     final hasActionPhoto = actionPhoto != null && actionPhoto.isNotEmpty;
+    final isShortViewport = maxHeight != null && maxHeight < 360;
+    final heroHeight =
+        isShortViewport ? (maxHeight * 0.55).clamp(160.0, 320.0) : 320.0;
+    final bottomMargin = isShortViewport ? 8.0 : 24.0;
 
     return Container(
-      height: 320,
-      margin: const EdgeInsets.only(bottom: 24),
+      height: heroHeight,
+      margin: EdgeInsets.only(bottom: bottomMargin),
       child: ClipRect(
         child: Stack(
           fit: StackFit.expand,
@@ -824,10 +831,19 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
               ),
 
             // Content
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const SizedBox(height: 20),
+            Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const SizedBox(height: 8),
                 // Avatar
                 Hero(
                   tag: 'player_avatar_${widget.player.id}',
@@ -891,8 +907,11 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
                       color: Colors.white,
                     ),
                   ),
+                      ),
+                    ],
+                  ),
                 ),
-              ],
+              ),
             ),
 
             // QR Code Button (Top Right)
@@ -1090,7 +1109,7 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
     final loc = AppLocalizations.of(context)!;
     final playerUrl = _getPlayerWebUrl(season);
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
         title: Row(
@@ -1489,11 +1508,14 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
                 children: [
                   const Icon(Icons.video_library, size: 24),
                   const SizedBox(width: 8),
-                  Text(
-                    '${loc.highlights} & ${loc.awards}',
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
+                  Expanded(
+                    child: Text(
+                      '${loc.highlights} & ${loc.awards}',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ],
@@ -1963,7 +1985,7 @@ class _PlayerProfilePageState extends State<PlayerProfilePage> {
         ? award.imageUrl!
         : widget.player.displayImageForStats;
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
         title: Row(

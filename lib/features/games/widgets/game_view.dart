@@ -297,7 +297,7 @@ class _GameViewState extends State<GameView>
                     const SizedBox(height: 24),
                     ElevatedButton.icon(
                       onPressed: () {
-                        showModalBottomSheet(
+                        showModalBottomSheet<void>(
                           context: context,
                           isScrollControlled: true,
                           builder: (context) => SizedBox(
@@ -1465,7 +1465,7 @@ class _GameViewState extends State<GameView>
     }
 
     if (speechFuture != null) {
-      await showModalBottomSheet(
+      await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
         isDismissible: false,
@@ -1736,7 +1736,7 @@ class _GameViewState extends State<GameView>
                         ? 'Blocked'
                         : '';
 
-    List<DropdownMenuEntry> homePlayerEntries = homeTeamPlayers
+    List<DropdownMenuEntry<Player>> homePlayerEntries = homeTeamPlayers
         .map((p) => DropdownMenuEntry<Player>(
             value: p,
             label: p.displayName,
@@ -1750,7 +1750,7 @@ class _GameViewState extends State<GameView>
                     WidgetStateProperty.all(const TextStyle(fontSize: 24)))))
         .toList();
 
-    List<DropdownMenuEntry> awayPlayerEntries = awayTeamPlayers
+    List<DropdownMenuEntry<Player>> awayPlayerEntries = awayTeamPlayers
         .map((p) => DropdownMenuEntry<Player>(
             value: p,
             label: p.displayName,
@@ -1814,7 +1814,7 @@ class _GameViewState extends State<GameView>
       number: -1,
     );
 
-    await showModalBottomSheet(
+    await showModalBottomSheet<void>(
         // ignore: use_build_context_synchronously
         context: context,
         showDragHandle: true,

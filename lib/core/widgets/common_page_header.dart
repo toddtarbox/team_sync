@@ -192,7 +192,7 @@ class CommonPageHeader extends StatelessWidget {
         ? (team.isOrganizationLogoSquare ?? false)
         : (team.isLogoSquare ?? false);
 
-    await showModalBottomSheet(
+    await showModalBottomSheet<void>(
       context: context,
       builder: (context) => SafeArea(
         child: Column(
@@ -282,7 +282,7 @@ class CommonPageHeader extends StatelessWidget {
 
       // Show loading indicator using navigator's context
       navigator.push(
-        PageRouteBuilder(
+        PageRouteBuilder<void>(
           opaque: false,
           barrierDismissible: false,
           pageBuilder: (BuildContext context, _, __) {
@@ -556,7 +556,7 @@ class CommonPageHeader extends StatelessWidget {
   }
 
   void _showLargeLogoView(BuildContext context, String imageUrl) {
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (context) => Dialog(
         backgroundColor: Colors.transparent,

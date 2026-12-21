@@ -61,7 +61,7 @@ class ErrorCsvExporterService {
 
   /// Generate summary CSV with import statistics
   Uint8List generateSummaryCsv(ImportResult result) {
-    final csvData = [
+    final csvData = <List<dynamic>>[
       ['Import Summary'],
       ['Import ID', result.importId],
       ['Timestamp', result.timestamp.toIso8601String()],

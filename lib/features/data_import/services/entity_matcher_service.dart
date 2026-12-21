@@ -299,7 +299,7 @@ class EntityMatcherService {
             game['date'] == date) {
           return EntityMatch(
             entityType: 'Game',
-            existingId: game['id'],
+            existingId: game['id'] as int?,
             confidence: 1.0,
             matchType: MatchType.exact,
             existingData: Map<String, dynamic>.from(game as Map),

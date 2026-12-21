@@ -1,0 +1,6 @@
+{
+  "ENV": "production",
+  "REVENUECAT_ANDROID_KEY": "",
+  "REVENUECAT_IOS_KEY": "",
+  "API_BASE_URL": ""
+}

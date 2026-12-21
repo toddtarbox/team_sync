@@ -47,7 +47,6 @@ import 'package:team_sync/core/widgets/responsive_avatar.dart';
 import 'package:team_sync/features/games/widgets/scoreboard_widget.dart';
 import 'package:team_sync/features/seasons/widgets/season_record.dart';
 import 'package:team_sync/core/widgets/standard_appbar.dart';
-import 'package:team_sync/features/social_media/widgets/tweet_preview_dialog.dart';
 import 'package:team_sync/core/widgets/video_thumbnail.dart';
 import 'package:team_sync/core/widgets/common/hover_builder.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -342,7 +341,7 @@ class _TeamHomePageState extends State<TeamHomePage>
 
         if (lastDBUsed == null && DatabaseService.instance.path.isEmpty) {
           prefs.setBool('hasSeenNoDatabasePrompt', true);
-          await Future.delayed(const Duration(milliseconds: 500));
+          await Future<void>.delayed(const Duration(milliseconds: 500));
 
           if (mounted) {
             await _showDatabaseSetupPrompt();
@@ -2316,7 +2315,7 @@ class _TeamHomePageState extends State<TeamHomePage>
         // Ensure we are authenticated (even anonymously) before trying to load
         if (FirebaseAuth.instance.currentUser == null) {
           // Wait a brief moment ensuring auth state might still be initializing
-          await Future.delayed(const Duration(milliseconds: 500));
+          await Future<void>.delayed(const Duration(milliseconds: 500));
           if (FirebaseAuth.instance.currentUser == null) {
             throw 'Authentication failed. Please refresh the page. If the issue persists, ensure Anonymous Authentication is enabled in the Firebase Console.';
           }
@@ -3615,7 +3614,7 @@ class _TeamHomePageState extends State<TeamHomePage>
 
   Future<void> _showCreateOptions(BuildContext context) async {
     final loc = AppLocalizations.of(context)!;
-    await showModalBottomSheet(
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
@@ -3701,7 +3700,7 @@ class _TeamHomePageState extends State<TeamHomePage>
     if (!mounted) return null;
 
     // Show loading while fetching databases
-    showDialog(
+    showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (BuildContext context) {
@@ -3723,7 +3722,7 @@ class _TeamHomePageState extends State<TeamHomePage>
 
     if (entries.isEmpty) {
       if (mounted) {
-        showDialog(
+        showDialog<void>(
           context: context,
           barrierDismissible: true,
           builder: (BuildContext context) {
@@ -3817,10 +3816,10 @@ class _TeamHomePageState extends State<TeamHomePage>
         final databaseName = await _pickCloudDatabase();
         if (databaseName != null) {
           // Allow the bottom sheet closing animation to finish
-          await Future.delayed(const Duration(milliseconds: 300));
+          await Future<void>.delayed(const Duration(milliseconds: 300));
 
           if (mounted) {
-            showDialog(
+            showDialog<void>(
               context: context,
               barrierDismissible: false,
               builder: (BuildContext context) {
@@ -3847,7 +3846,7 @@ class _TeamHomePageState extends State<TeamHomePage>
           }
 
           // Small delay to ensure dialog renders
-          await Future.delayed(const Duration(milliseconds: 100));
+          await Future<void>.delayed(const Duration(milliseconds: 100));
 
           try {
             await _openCloudDatabase(databaseName);
@@ -3898,7 +3897,7 @@ class _TeamHomePageState extends State<TeamHomePage>
     if (!mounted) return;
 
     String databaseName = '';
-    await showModalBottomSheet(
+    await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
         builder: (context) {
@@ -4051,7 +4050,7 @@ class _TeamHomePageState extends State<TeamHomePage>
     late String teamShortName;
     File? imageFile;
 
-    await showModalBottomSheet(
+    await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
         builder: (context) {
@@ -4158,7 +4157,7 @@ class _TeamHomePageState extends State<TeamHomePage>
     String? logoUrl;
     bool isUploadingImage = false;
 
-    await showModalBottomSheet(
+    await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
         builder: (context) {
@@ -4378,7 +4377,7 @@ class _TeamHomePageState extends State<TeamHomePage>
     Color pickerColor1 = _team!.color1;
     Color pickerColor2 = _team!.color2;
 
-    await showDialog(
+    await showDialog<void>(
       context: context,
       builder: (BuildContext context) {
         return AlertDialog(
@@ -4436,7 +4435,7 @@ class _TeamHomePageState extends State<TeamHomePage>
     final isPro = SubscriptionService.instance.isSubscribed;
     if (!isPro) {
       final loc = AppLocalizations.of(context)!;
-      await showDialog(
+      await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Pro Feature'),
@@ -4474,7 +4473,7 @@ class _TeamHomePageState extends State<TeamHomePage>
         setState(() {
           _isSharing = false;
         });
-        await showDialog(
+        await showDialog<void>(
           context: context,
           builder: (context) => _DatabaseSharingDialog(
             publicUrl: url,
@@ -4798,14 +4797,17 @@ class _TeamHomePageState extends State<TeamHomePage>
                       ? Colors.lightBlueAccent
                       : Theme.of(context).primaryColor),
               const SizedBox(width: 6),
-              Text(
-                'View Season Schedule',
-                style: TextStyle(
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? Colors.lightBlueAccent
-                      : Theme.of(context).primaryColor,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15,
+              Flexible(
+                child: Text(
+                  'View Season Schedule',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? Colors.lightBlueAccent
+                        : Theme.of(context).primaryColor,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
                 ),
               ),
             ],
@@ -5220,7 +5222,7 @@ class _TeamHomePageState extends State<TeamHomePage>
     bool isUploadingImage = false;
     bool isSaving = false;
 
-    showDialog(
+    showDialog<void>(
       context: context,
       barrierDismissible: false, // Prevent dismissal by tapping outside
       builder: (context) {
@@ -5756,7 +5758,7 @@ class _TeamHomePageState extends State<TeamHomePage>
       return;
     }
 
-    await showDialog(
+    await showDialog<void>(
       context: context,
       builder: (context) {
         return Dialog(

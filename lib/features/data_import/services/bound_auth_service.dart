@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:html/dom.dart' show Document;
 import 'package:html/parser.dart' show parse;
 import 'package:http/http.dart' as http;
 import 'package:webview_flutter/webview_flutter.dart';
@@ -492,7 +493,7 @@ class BoundAuthService {
     await _persistSession();
   }
 
-  String? _extractBoundFormError(dynamic doc) {
+  String? _extractBoundFormError(Document doc) {
     for (final selector in [
       '.field-error:not(.d-none)',
       '.validation-summary-errors',

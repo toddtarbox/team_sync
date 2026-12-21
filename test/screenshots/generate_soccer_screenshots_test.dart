@@ -174,6 +174,10 @@ Future<void> _loadRealFonts() async {
     '/System/Library/Fonts/Apple Symbols.ttf',
     '/System/Library/Fonts/Supplemental/ZapfDingbats.ttf',
     '/System/Library/Fonts/Supplemental/Arial Unicode.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+    '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
+    '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
   ];
 
   final loadedFontBytes = <ByteData>[];

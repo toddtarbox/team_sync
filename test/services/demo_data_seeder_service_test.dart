@@ -70,7 +70,7 @@ class _MultiDbInMemoryProvider implements DatabaseProvider {
     String table, {
     String? path,
     String? where,
-    List? whereArgs,
+    List<dynamic>? whereArgs,
     String? orderBy,
     String? orderByChild,
     dynamic equalTo,
@@ -108,7 +108,7 @@ class _MultiDbInMemoryProvider implements DatabaseProvider {
     String? path,
     String? key,
     String? where,
-    List? whereArgs,
+    List<dynamic>? whereArgs,
     String? orderByChild,
     dynamic equalTo,
   }) async {
@@ -125,7 +125,7 @@ class _MultiDbInMemoryProvider implements DatabaseProvider {
     String? path,
     String? key,
     String? where,
-    List? whereArgs,
+    List<dynamic>? whereArgs,
     String? orderByChild,
     dynamic equalTo,
   }) async {

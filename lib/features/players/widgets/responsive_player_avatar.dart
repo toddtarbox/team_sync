@@ -157,7 +157,7 @@ class _ResponsivePlayerAvatarState extends State<ResponsivePlayerAvatar> {
     // profileImage > headshot > actionPhoto
     final imageUrl = widget.player.displayImageForProfile;
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (context) => Dialog(
         backgroundColor: Colors.transparent,

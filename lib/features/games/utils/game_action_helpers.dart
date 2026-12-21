@@ -21,7 +21,7 @@ class GameActionHelpers {
     String liveLink = game.gameLinks ?? '';
     final hasLiveLink = liveLink.isNotEmpty;
 
-    await showModalBottomSheet(
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (context) {

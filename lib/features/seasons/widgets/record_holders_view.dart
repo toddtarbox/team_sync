@@ -109,7 +109,7 @@ class _RecordHoldersViewState extends State<RecordHoldersView>
   }
 
   void _showActionMenu(BuildContext context) {
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (BuildContext context) {
@@ -347,7 +347,7 @@ class _RecordHoldersViewState extends State<RecordHoldersView>
   Widget _buildSeasonStatTile(String category, SeasonStat topEntry) {
     return InkWell(
       onTap: () async {
-        showDialog(
+        showDialog<void>(
             context: context,
             builder: (context) {
               return const Center(child: CircularProgressIndicator());
@@ -366,7 +366,7 @@ class _RecordHoldersViewState extends State<RecordHoldersView>
             GestureDetector(
               onTap: () async {
                 if (!kIsWeb && !SubscriptionService.instance.isSubscribed) {
-                  showDialog(
+                  showDialog<void>(
                     context: context,
                     builder: (BuildContext context) {
                       return AlertDialog(
@@ -470,18 +470,26 @@ class _RecordHoldersViewState extends State<RecordHoldersView>
                 ],
               ),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.primaryContainer,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                topEntry.value.toString(),
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.onPrimaryContainer,
-                    ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    topEntry.value.toString(),
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color:
+                              Theme.of(context).colorScheme.onPrimaryContainer,
+                        ),
+                  ),
+                ),
               ),
             ),
           ],
@@ -497,7 +505,7 @@ class _RecordHoldersViewState extends State<RecordHoldersView>
       ..sort((a, b) => b.value.compareTo(a.value));
     final top25Stats = sortedStats.take(25).toList();
 
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -554,7 +562,7 @@ class _RecordHoldersViewState extends State<RecordHoldersView>
                                 if (!kIsWeb &&
                                     !SubscriptionService
                                         .instance.isSubscribed) {
-                                  showDialog(
+                                  showDialog<void>(
                                     context: context,
                                     builder: (BuildContext context) {
                                       return AlertDialog(
@@ -666,7 +674,7 @@ class _RecordHoldersViewState extends State<RecordHoldersView>
   Widget _buildGameStatTile(String category, BestGameStat bestStat) {
     return InkWell(
       onTap: () async {
-        showDialog(
+        showDialog<void>(
             context: context,
             builder: (context) {
               return const Center(child: CircularProgressIndicator());
@@ -685,7 +693,7 @@ class _RecordHoldersViewState extends State<RecordHoldersView>
             GestureDetector(
               onTap: () async {
                 if (!kIsWeb && !SubscriptionService.instance.isSubscribed) {
-                  showDialog(
+                  showDialog<void>(
                     context: context,
                     builder: (BuildContext context) {
                       return AlertDialog(
@@ -791,18 +799,26 @@ class _RecordHoldersViewState extends State<RecordHoldersView>
                 ],
               ),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.primaryContainer,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                bestStat.displayValue ?? bestStat.value.toString(),
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.onPrimaryContainer,
-                    ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    bestStat.displayValue ?? bestStat.value.toString(),
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color:
+                              Theme.of(context).colorScheme.onPrimaryContainer,
+                        ),
+                  ),
+                ),
               ),
             ),
           ],
@@ -818,7 +834,7 @@ class _RecordHoldersViewState extends State<RecordHoldersView>
       ..sort((a, b) => b.value.compareTo(a.value));
     final top25Stats = sortedStats.take(25).toList();
 
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -875,7 +891,7 @@ class _RecordHoldersViewState extends State<RecordHoldersView>
                                 if (!kIsWeb &&
                                     !SubscriptionService
                                         .instance.isSubscribed) {
-                                  showDialog(
+                                  showDialog<void>(
                                     context: context,
                                     builder: (BuildContext context) {
                                       return AlertDialog(
@@ -988,7 +1004,7 @@ class _RecordHoldersViewState extends State<RecordHoldersView>
   Widget _buildStatTile(String category, CareerStatEntry topEntry) {
     return InkWell(
       onTap: () async {
-        showDialog(
+        showDialog<void>(
             context: context,
             builder: (context) {
               return ListView.builder(
@@ -1039,7 +1055,7 @@ class _RecordHoldersViewState extends State<RecordHoldersView>
             GestureDetector(
               onTap: () async {
                 if (!kIsWeb && !SubscriptionService.instance.isSubscribed) {
-                  showDialog(
+                  showDialog<void>(
                     context: context,
                     builder: (BuildContext context) {
                       return AlertDialog(
@@ -1070,7 +1086,7 @@ class _RecordHoldersViewState extends State<RecordHoldersView>
                 }
 
                 // Load the season for this player
-                showDialog(
+                showDialog<void>(
                   context: context,
                   builder: (context) {
                     return ListView.builder(
@@ -1185,18 +1201,26 @@ class _RecordHoldersViewState extends State<RecordHoldersView>
                 ],
               ),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.primaryContainer,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                topEntry.displayValue ?? topEntry.value.toString(),
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.onPrimaryContainer,
-                    ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    topEntry.displayValue ?? topEntry.value.toString(),
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color:
+                              Theme.of(context).colorScheme.onPrimaryContainer,
+                        ),
+                  ),
+                ),
               ),
             ),
           ],
@@ -1237,7 +1261,7 @@ class _RecordHoldersViewState extends State<RecordHoldersView>
       if (mounted) Navigator.pop(context); // Close the stats dialog first
 
       final loc = AppLocalizations.of(context)!;
-      showDialog(
+      showDialog<void>(
         context: context,
         builder: (BuildContext context) {
           return AlertDialog(
@@ -1271,7 +1295,7 @@ class _RecordHoldersViewState extends State<RecordHoldersView>
 
     if (targetSeason == null) {
       // Show loading indicator
-      showDialog(
+      showDialog<void>(
         context: context,
         barrierDismissible: false,
         builder: (context) {

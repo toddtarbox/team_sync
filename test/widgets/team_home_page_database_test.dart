@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:team_sync/app_config.dart';
+import 'package:team_sync/core/widgets/common/skeleton_container.dart';
 import 'package:team_sync/l10n/app_localizations.dart';
+import 'package:team_sync/features/sports/services/soccer_strategy.dart';
+import 'package:team_sync/features/sports/services/sport_strategy.dart';
 import 'package:team_sync/features/teams/models/team.dart';
 import 'package:team_sync/features/teams/widgets/team_home_page.dart';
 
@@ -25,21 +29,35 @@ Widget wrapWithMaterialApp(Widget child, {ThemeData? theme}) {
   );
 }
 
+Team _createTestTeam() {
+  return Team(
+    id: 1,
+    fullName: 'Test Soccer Team',
+    shortName: 'TST',
+    color1: const Color(0xFF2196F3),
+    color2: const Color(0xFFFFFFFF),
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
+    final strategy = SoccerStrategy();
+    AppConfig.initialize(strategy.appConfig);
+    SportStrategy.initialize(strategy);
+
     // Setup Firebase mocks with authenticated user for complete testing
     await FirebaseMocks.setupFirebaseMocks(authenticatedUser: true);
   });
 
   group('Database Creation Tests', () {
-    testWidgets('FAB is visible for creating new database',
+    testWidgets('FAB is visible for creating new database when team exists',
         (WidgetTester tester) async {
       await tester.configureScreenSize(ScreenSize.medium);
 
       await tester.pumpWidget(
-        wrapWithMaterialApp(const TeamHomePage()),
+        wrapWithMaterialApp(TeamHomePage(initialTeam: _createTestTeam())),
       );
 
       await tester.pump();
@@ -56,7 +74,7 @@ void main() {
       await tester.configureScreenSize(ScreenSize.medium);
 
       await tester.pumpWidget(
-        wrapWithMaterialApp(const TeamHomePage()),
+        wrapWithMaterialApp(TeamHomePage(initialTeam: _createTestTeam())),
       );
 
       await tester.pump();
@@ -81,7 +99,7 @@ void main() {
       await tester.configureScreenSize(ScreenSize.medium);
 
       await tester.pumpWidget(
-        wrapWithMaterialApp(const TeamHomePage()),
+        wrapWithMaterialApp(TeamHomePage(initialTeam: _createTestTeam())),
       );
 
       await tester.pump();
@@ -107,7 +125,7 @@ void main() {
         await tester.configureScreenSize(screenSize);
 
         await tester.pumpWidget(
-          wrapWithMaterialApp(const TeamHomePage()),
+          wrapWithMaterialApp(TeamHomePage(initialTeam: _createTestTeam())),
         );
 
         await tester.pump();
@@ -127,7 +145,7 @@ void main() {
       await tester.configureScreenSize(ScreenSize.medium);
 
       await tester.pumpWidget(
-        wrapWithMaterialApp(const TeamHomePage()),
+        wrapWithMaterialApp(TeamHomePage(initialTeam: _createTestTeam())),
       );
 
       await tester.pump();
@@ -150,7 +168,7 @@ void main() {
       await tester.configureScreenSize(ScreenSize.medium);
 
       await tester.pumpWidget(
-        wrapWithMaterialApp(const TeamHomePage()),
+        wrapWithMaterialApp(TeamHomePage(initialTeam: _createTestTeam())),
       );
 
       await tester.pump();
@@ -171,7 +189,7 @@ void main() {
       await tester.configureScreenSize(ScreenSize.medium);
 
       await tester.pumpWidget(
-        wrapWithMaterialApp(const TeamHomePage()),
+        wrapWithMaterialApp(TeamHomePage(initialTeam: _createTestTeam())),
       );
 
       await tester.pump();
@@ -188,7 +206,7 @@ void main() {
     });
 
     testWidgets(
-        'modal does not show create new season option if a team does not exist',
+        'FAB is hidden when no team exists',
         (WidgetTester tester) async {
       await tester.configureScreenSize(ScreenSize.medium);
 
@@ -198,13 +216,8 @@ void main() {
 
       await tester.pump();
 
-      // Open the modal
-      await tester.tap(find.byType(FloatingActionButton));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-
-      // Verify "Create New Season" option exists
-      expect(find.byIcon(Icons.calendar_today), findsNothing);
+      // Without a team, TeamHomePage hides the FAB
+      expect(find.byType(FloatingActionButton), findsNothing);
 
       await tester.resetScreenSize();
     });
@@ -213,7 +226,7 @@ void main() {
       await tester.configureScreenSize(ScreenSize.medium);
 
       await tester.pumpWidget(
-        wrapWithMaterialApp(const TeamHomePage()),
+        wrapWithMaterialApp(TeamHomePage(initialTeam: _createTestTeam())),
       );
 
       await tester.pump();
@@ -234,7 +247,7 @@ void main() {
       await tester.configureScreenSize(ScreenSize.medium);
 
       await tester.pumpWidget(
-        wrapWithMaterialApp(const TeamHomePage()),
+        wrapWithMaterialApp(TeamHomePage(initialTeam: _createTestTeam())),
       );
 
       await tester.pump();
@@ -260,7 +273,7 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(390, 844));
 
       await tester.pumpWidget(
-        wrapWithMaterialApp(const TeamHomePage()),
+        wrapWithMaterialApp(TeamHomePage(initialTeam: _createTestTeam())),
       );
 
       await tester.pump();
@@ -280,7 +293,7 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(844, 390));
 
       await tester.pumpWidget(
-        wrapWithMaterialApp(const TeamHomePage()),
+        wrapWithMaterialApp(TeamHomePage(initialTeam: _createTestTeam())),
       );
 
       await tester.pump();
@@ -305,7 +318,7 @@ void main() {
         await tester.configureScreenSize(screenSize);
 
         await tester.pumpWidget(
-          wrapWithMaterialApp(const TeamHomePage()),
+          wrapWithMaterialApp(TeamHomePage(initialTeam: _createTestTeam())),
         );
 
         await tester.pump();
@@ -328,7 +341,7 @@ void main() {
       await tester.configureScreenSize(ScreenSize.medium);
 
       await tester.pumpWidget(
-        wrapWithMaterialApp(const TeamHomePage()),
+        wrapWithMaterialApp(TeamHomePage(initialTeam: _createTestTeam())),
       );
 
       await tester.pump();
@@ -348,7 +361,7 @@ void main() {
       await tester.configureScreenSize(ScreenSize.medium);
 
       await tester.pumpWidget(
-        wrapWithMaterialApp(const TeamHomePage()),
+        wrapWithMaterialApp(TeamHomePage(initialTeam: _createTestTeam())),
       );
 
       await tester.pump();
@@ -368,7 +381,7 @@ void main() {
 
       await tester.pumpWidget(
         wrapWithMaterialApp(
-          const TeamHomePage(),
+          TeamHomePage(initialTeam: _createTestTeam()),
           theme: ThemeData(
             colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
           ),
@@ -393,7 +406,7 @@ void main() {
       await tester.configureScreenSize(ScreenSize.medium);
 
       await tester.pumpWidget(
-        wrapWithMaterialApp(const TeamHomePage()),
+        wrapWithMaterialApp(TeamHomePage(initialTeam: _createTestTeam())),
       );
 
       await tester.pump();
@@ -414,11 +427,13 @@ void main() {
 
       await tester.pumpWidget(
         wrapWithMaterialApp(
-          MediaQuery(
-            data: const MediaQueryData(
-              textScaler: TextScaler.linear(2.0),
+          Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(2.0),
+              ),
+              child: TeamHomePage(initialTeam: _createTestTeam()),
             ),
-            child: const TeamHomePage(),
           ),
         ),
       );
@@ -462,7 +477,7 @@ void main() {
       await tester.configureScreenSize(ScreenSize.medium);
 
       await tester.pumpWidget(
-        wrapWithMaterialApp(const TeamHomePage()),
+        wrapWithMaterialApp(TeamHomePage(initialTeam: _createTestTeam())),
       );
 
       await tester.pump();
@@ -518,8 +533,8 @@ void main() {
         wrapWithMaterialApp(const TeamHomePage()),
       );
 
-      // Don't pump yet - check for loading indicator
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      // Don't pump yet - check for dashboard skeleton loading state
+      expect(find.byType(SkeletonContainer), findsWidgets);
 
       await tester.resetScreenSize();
     });
@@ -537,24 +552,14 @@ void main() {
 
       await tester.pump();
 
-      // Open modal
-      await tester.tap(find.byType(FloatingActionButton));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-
-      // Verify team-specific options are NOT shown
+      // Without a team, the FAB is hidden
+      expect(find.byType(FloatingActionButton), findsNothing);
       expect(find.byIcon(Icons.calendar_today), findsNothing,
           reason: 'Create New Season should not appear when team is null');
       expect(find.byIcon(Icons.palette), findsNothing,
           reason: 'Change Team Colors should not appear when team is null');
       expect(find.byIcon(Icons.videocam), findsNothing,
           reason: 'Set Live Link should not appear when team is null');
-      expect(find.byIcon(Icons.sports_soccer), findsNothing,
-          reason: 'Generate Lineup Image should not appear when team is null');
-
-      // But database options should always be shown
-      expect(find.byIcon(Icons.cloud_sync_rounded), findsOneWidget);
-      expect(find.byIcon(Icons.cloud_rounded), findsOneWidget);
 
       await tester.resetScreenSize();
     });
@@ -595,8 +600,6 @@ void main() {
           reason: 'Change Team Colors should appear when team exists');
       expect(find.byIcon(Icons.videocam), findsOneWidget,
           reason: 'Set Live Link should appear when team exists');
-      expect(find.byIcon(Icons.sports_soccer), findsOneWidget,
-          reason: 'Generate Lineup Image should appear when team exists');
 
       await tester.resetScreenSize();
     });

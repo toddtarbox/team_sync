@@ -45,7 +45,7 @@ class PlayerCardGenerator {
     // On web, allow all users (since profile access is already available)
     if (!kIsWeb && !isProUser) {
       // Show Pro feature teaser for non-Pro mobile users
-      await showDialog(
+      await showDialog<void>(
         context: context,
         builder: (context) => _PlayerCardProTeaserDialog(
           team: team,
@@ -58,7 +58,7 @@ class PlayerCardGenerator {
     // Show full player card generator for:
     // - Pro users on mobile
     // - All users on web
-    await showDialog(
+    await showDialog<void>(
       context: context,
       builder: (context) => _PlayerCardDialog(
         team: team,
@@ -234,7 +234,6 @@ class _PlayerCardDialogState extends State<_PlayerCardDialog>
 
   @override
   Widget build(BuildContext context) {
-    final loc = AppLocalizations.of(context)!;
     return Dialog(
       child: Container(
         constraints: const BoxConstraints(maxWidth: 500, maxHeight: 700),
@@ -613,7 +612,6 @@ class _PlayerCardDialogState extends State<_PlayerCardDialog>
           downloadFile(pngBytes, filename);
 
           if (mounted) {
-            final loc = AppLocalizations.of(context)!;
             Navigator.of(context).pop();
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
@@ -691,7 +689,7 @@ class _PlayerCardDialogState extends State<_PlayerCardDialog>
     }
 
     // Use common tweet preview dialog
-    final finalText = await TweetPreviewDialog.show(
+    final sent = await TweetPreviewDialog.show(
       context,
       initialText: tweetText,
       team: widget.team,
@@ -699,8 +697,7 @@ class _PlayerCardDialogState extends State<_PlayerCardDialog>
       eventContext: widget.eventContext,
     );
 
-    // Return true if user confirmed (finalText is not null), false otherwise
-    return finalText != null;
+    return sent;
   }
 
   Future<void> _tweetPlayerCard(File imageFile) async {
@@ -1101,7 +1098,7 @@ class _PlayerCardBackWidgetState extends State<_PlayerCardBackWidget> {
 
       for (var event in events) {
         final eventType = event['eventType'];
-        final gameId = event['gameId'];
+        final gameId = event['gameId'] as int?;
 
         // Count goals (Shot or PenaltyKick with result = goal)
         if ((eventType == 'Shot' || eventType == 'PenaltyKick') &&

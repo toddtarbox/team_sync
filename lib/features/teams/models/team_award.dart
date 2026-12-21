@@ -26,14 +26,14 @@ class TeamAward {
 
   factory TeamAward.fromMap(Map<String, dynamic> map) {
     return TeamAward(
-      id: map['id'],
-      teamId: map['teamId'],
-      seasonId: map['seasonId'],
-      title: map['title'],
-      description: map['description'],
-      imageUrl: map['imageUrl'],
-      url: map['url'],
-      isPromoted: map['isPromoted'] ?? false,
+      id: map['id'] as int,
+      teamId: map['teamId'] as int,
+      seasonId: map['seasonId'] as int,
+      title: map['title'] as String,
+      description: map['description'] as String?,
+      imageUrl: map['imageUrl'] as String?,
+      url: map['url'] as String?,
+      isPromoted: (map['isPromoted'] as bool?) ?? false,
     );
   }
 

@@ -70,7 +70,6 @@ class _SeasonPageState extends State<SeasonPage> {
 
   // Bulk Import State
   bool _isBulkImporting = false;
-  String _bulkImportStatus = '';
   final _statsImporter = BoundGameStatsImporterService();
   final _dataImporter = DataImporterService();
 
@@ -78,23 +77,6 @@ class _SeasonPageState extends State<SeasonPage> {
   final Map<int, Future<List<dynamic>>> _awardsFutureCache = {};
 
   late Set<SeasonViewType> _viewType;
-
-  // Helper to get path segments that works with hash-based routing used by go_router on web.
-  List<String> _getPathSegments() {
-    final uri = Uri.base;
-    if (uri.fragment.isNotEmpty) {
-      // Fragment may contain a path like '/team/123/season/45'
-      try {
-        final fragUri = Uri.parse(uri.fragment);
-        if (fragUri.pathSegments.isNotEmpty) {
-          return fragUri.pathSegments;
-        }
-      } catch (e) {
-        // ignore and fall back to pathSegments
-      }
-    }
-    return uri.pathSegments;
-  }
 
   @override
   void initState() {
@@ -743,7 +725,7 @@ class _SeasonPageState extends State<SeasonPage> {
     if (urls.length == 1) {
       await launchUrl(Uri.parse(url));
     } else {
-      await showDialog(
+      await showDialog<void>(
           context: context,
           builder: (context) {
             return AlertDialog(
@@ -796,10 +778,9 @@ class _SeasonPageState extends State<SeasonPage> {
 
     setState(() {
       _isBulkImporting = true;
-      _bulkImportStatus = 'Analyzing games...';
     });
 
-    showDialog(
+    showDialog<void>(
         context: context,
         barrierDismissible: false,
         builder: (ctx) {
@@ -830,11 +811,6 @@ class _SeasonPageState extends State<SeasonPage> {
         final url = _getBoundUrl(game);
 
         if (url == null) continue;
-
-        setState(() {
-          _bulkImportStatus =
-              'Processing ${i + 1}/${gamesToProcess.length}: ${game.displayName(season.teamId)}';
-        });
 
         try {
           // Check if ANY events exist for this game to avoid duplication
@@ -875,7 +851,6 @@ class _SeasonPageState extends State<SeasonPage> {
         Navigator.of(context, rootNavigator: true).pop();
         setState(() {
           _isBulkImporting = false;
-          _bulkImportStatus = '';
         });
 
         ScaffoldMessenger.of(context).showSnackBar(
@@ -891,65 +866,10 @@ class _SeasonPageState extends State<SeasonPage> {
     // If season was provided, just load it
     await widget.season.load();
     return widget.season;
-  
-    // Try to extract seasonId from the current URL path (e.g. /team/:db/season/:seasonId)
-    try {
-      // Ensure the database is opened for the shared database id in the URL
-      try {
-        final segmentsForDb = _getPathSegments();
-        final teamIndex = segmentsForDb.indexOf('team');
-        if (teamIndex != -1 && teamIndex + 1 < segmentsForDb.length) {
-          final dbId = segmentsForDb[teamIndex + 1];
-          if (DatabaseService.instance.publicShareId == null ||
-              DatabaseService.instance.publicShareId != dbId) {
-            // try opening the shared DB but don't block forever
-            try {
-              final opened = await DatabaseService.instance
-                  .openFromId(dbId)
-                  .timeout(const Duration(seconds: 10));
-              if (!opened) {
-                throw Exception('Failed to open shared database: $dbId');
-              }
-            } catch (te) {
-              rethrow;
-            }
-          }
-        }
-      } catch (e) {
-        rethrow;
-      }
-      final segments = _getPathSegments();
-      final seasonIndex = segments.indexOf('season');
-      if (seasonIndex == -1 || seasonIndex + 1 >= segments.length) {
-        throw Exception('Season id not found in URL');
-      }
-
-      final seasonIdString = segments[seasonIndex + 1];
-      final seasonId = int.parse(seasonIdString);
-
-      List<Map<String, dynamic>> results;
-      try {
-        results = await DatabaseService.instance
-            .query('Seasons', orderByChild: 'id', equalTo: seasonId)
-            .timeout(const Duration(seconds: 10));
-      } catch (te) {
-        rethrow;
-      }
-
-      if (results.isEmpty) {
-        throw Exception('Season not found: $seasonId');
-      }
-
-      final season = Season.fromMap(results.first);
-      await season.load();
-      return season;
-    } catch (e) {
-      rethrow;
-    }
   }
 
   void _showGame({Game? game, Season? season}) {
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (context) {
         return Dialog(
@@ -1480,7 +1400,7 @@ class _SeasonPageState extends State<SeasonPage> {
     String? imageUrl = award?.imageUrl;
     bool isUploadingImage = false;
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setState) => AlertDialog(
@@ -2009,7 +1929,7 @@ class _SeasonPageState extends State<SeasonPage> {
 
     if (!mounted) return;
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setState) => AlertDialog(
@@ -2822,7 +2742,7 @@ class _SeasonPageState extends State<SeasonPage> {
   }
 
   void _showGameOptions(Game game, Season season) {
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -2871,7 +2791,7 @@ class _SeasonPageState extends State<SeasonPage> {
       return;
     }
 
-    await showDialog(
+    await showDialog<void>(
       context: context,
       builder: (context) {
         return Dialog(

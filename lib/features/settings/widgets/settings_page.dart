@@ -429,7 +429,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   trailing: const Icon(Icons.arrow_forward_ios),
                   onTap: () {
                     Navigator.of(context).push(
-                      MaterialPageRoute(
+                      MaterialPageRoute<void>(
                         builder: (context) =>
                             TwitterSettingsPage(team: widget.team),
                       ),
@@ -443,7 +443,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 trailing: const Icon(Icons.arrow_forward_ios),
                 onTap: () {
                   Navigator.of(context).push(
-                    MaterialPageRoute(
+                    MaterialPageRoute<void>(
                       builder: (context) => const MarkdownViewer(
                         file: 'PRIVACY_POLICY.md',
                       ),
@@ -457,7 +457,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 trailing: const Icon(Icons.arrow_forward_ios),
                 onTap: () {
                   Navigator.of(context).push(
-                    MaterialPageRoute(
+                    MaterialPageRoute<void>(
                       builder: (context) => const MarkdownViewer(
                         file: 'TERMS_OF_USE.md',
                       ),
@@ -516,7 +516,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   trailing: const Icon(Icons.arrow_forward_ios),
                   onTap: () {
                     Navigator.of(context).push(
-                      MaterialPageRoute(
+                      MaterialPageRoute<void>(
                         builder: (context) => const MigrationTool(),
                       ),
                     );
@@ -545,7 +545,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   trailing: const Icon(Icons.arrow_forward_ios),
                   onTap: () {
                     Navigator.of(context).push(
-                      MaterialPageRoute(
+                      MaterialPageRoute<void>(
                         builder: (context) => const TeamManagementPage(),
                       ),
                     );
@@ -561,7 +561,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     if (widget.team != null) {
                       Navigator.push(
                         context,
-                        MaterialPageRoute(
+                        MaterialPageRoute<void>(
                           builder: (context) =>
                               DataImportPage(team: widget.team),
                         ),
@@ -716,7 +716,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
     if (action == null || !context.mounted) return;
 
-    showDialog(
+    showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => const Center(child: CircularProgressIndicator()),

@@ -15,7 +15,7 @@ void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   Future<void> settle(WidgetTester tester, [int seconds = 2]) async {
-    await Future.delayed(Duration(seconds: seconds));
+    await Future<void>.delayed(Duration(seconds: seconds));
     await tester.pumpAndSettle();
   }
 

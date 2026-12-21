@@ -511,7 +511,7 @@ class _PlayersPageState extends State<PlayersPage> {
     _headshotFile = null; // Reset headshot file
     bool isSaving = false; // Local saving state for this dialog
 
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
         context: context,
         builder: (context) {
           return StatefulBuilder(
@@ -535,7 +535,7 @@ class _PlayersPageState extends State<PlayersPage> {
                                     : () async {
                                         if (!SubscriptionService
                                             .instance.isSubscribed) {
-                                          showDialog(
+                                          showDialog<void>(
                                             context: context,
                                             builder: (BuildContext context) {
                                               return AlertDialog(
@@ -606,7 +606,7 @@ class _PlayersPageState extends State<PlayersPage> {
                                     : () async {
                                         if (!SubscriptionService
                                             .instance.isSubscribed) {
-                                          showDialog(
+                                          showDialog<void>(
                                             context: context,
                                             builder: (BuildContext context) {
                                               return AlertDialog(
@@ -731,7 +731,7 @@ class _PlayersPageState extends State<PlayersPage> {
                                     : () async {
                                         if (!SubscriptionService
                                             .instance.isSubscribed) {
-                                          showDialog(
+                                          showDialog<void>(
                                             context: context,
                                             builder: (BuildContext context) {
                                               return AlertDialog(
@@ -1258,7 +1258,7 @@ class _PlayersPageState extends State<PlayersPage> {
     _actionPhotoFile = null; // Reset action photo file
     bool isSaving = false; // Local saving state for this dialog
 
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
         context: context,
         builder: (context) {
           return StatefulBuilder(
@@ -1479,7 +1479,7 @@ class _PlayersPageState extends State<PlayersPage> {
                                                       .sort((a, b) {
                                                     int aSeason = a['seasonId']
                                                             is int
-                                                        ? a['seasonId']
+                                                        ? a['seasonId'] as int
                                                         : int.tryParse(a[
                                                                         'seasonId']
                                                                     ?.toString() ??
@@ -1487,7 +1487,7 @@ class _PlayersPageState extends State<PlayersPage> {
                                                             0;
                                                     int bSeason = b['seasonId']
                                                             is int
-                                                        ? b['seasonId']
+                                                        ? b['seasonId'] as int
                                                         : int.tryParse(b[
                                                                         'seasonId']
                                                                     ?.toString() ??
@@ -1580,6 +1580,7 @@ class _PlayersPageState extends State<PlayersPage> {
                                                   newPlayerId = existingPlayer[
                                                           'id'] is int
                                                       ? existingPlayer['id']
+                                                          as int
                                                       : int.tryParse(existingPlayer[
                                                                       'id']
                                                                   ?.toString() ??
@@ -1600,7 +1601,8 @@ class _PlayersPageState extends State<PlayersPage> {
                                                       ? (existingPlayer[
                                                               'number'] is int
                                                           ? existingPlayer[
-                                                              'number']
+                                                                  'number']
+                                                              as int
                                                           : int.tryParse(existingPlayer[
                                                                           'number']
                                                                       ?.toString() ??
@@ -1614,7 +1616,7 @@ class _PlayersPageState extends State<PlayersPage> {
                                                               null &&
                                                           playerAwayNumber == null)
                                                       ? (existingPlayer['awayNumber'] is int 
-                                                          ? existingPlayer['awayNumber'] 
+                                                          ? existingPlayer['awayNumber'] as int
                                                           : int.tryParse(existingPlayer['awayNumber']?.toString() ?? ''))
                                                       : playerAwayNumber,
                                                   profileImage: imageUrl,

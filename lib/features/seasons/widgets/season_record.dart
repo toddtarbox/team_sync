@@ -260,7 +260,7 @@ class SeasonRecord extends StatelessWidget {
       return;
     }
 
-    await showDialog(
+    await showDialog<void>(
       context: context,
       builder: (context) {
         return Dialog(

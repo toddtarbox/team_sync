@@ -435,7 +435,7 @@ class _PlayerMergerToolState extends State<PlayerMergerTool> {
       return;
     }
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (context) {
         final loc = AppLocalizations.of(context)!;
@@ -527,7 +527,7 @@ class _PlayerMergerToolState extends State<PlayerMergerTool> {
         // Show detailed results
         if (mounted) {
           final loc = AppLocalizations.of(context)!;
-          showDialog(
+          showDialog<void>(
             context: context,
             builder: (context) => AlertDialog(
               title: Row(
@@ -600,7 +600,7 @@ class _PlayerMergerToolState extends State<PlayerMergerTool> {
 
     debugPrint('Total duplicates to merge: $totalDuplicates');
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (context) {
         final loc = AppLocalizations.of(context)!;
@@ -773,7 +773,7 @@ class _PlayerMergerToolState extends State<PlayerMergerTool> {
       });
 
       if (mounted) {
-        showDialog(
+        showDialog<void>(
           context: context,
           builder: (context) => AlertDialog(
             title: Row(
@@ -874,7 +874,7 @@ class _PlayerMergerToolState extends State<PlayerMergerTool> {
       });
 
       if (mounted) {
-        showDialog(
+        showDialog<void>(
           context: context,
           builder: (context) => AlertDialog(
             title: const Row(

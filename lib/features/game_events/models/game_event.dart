@@ -441,11 +441,12 @@ class GameEvent {
     final seasonId = (map['seasonId'] as int?) ?? game.seasonId;
 
     final eventUrls = map['eventUrls'] as String?;
+    final index = (map['index'] as int?) ?? id;
 
     if (eventType == 'Period') {
       return Period(
           id: id,
-          index: map['index'] ?? id,
+          index: index,
           player: player,
           team: team,
           game: game,
@@ -459,7 +460,7 @@ class GameEvent {
     } else if (eventType == 'Shot') {
       return Shot(
           id: id,
-          index: map['index'] ?? id,
+          index: index,
           player: player,
           team: team,
           game: game,
@@ -473,7 +474,7 @@ class GameEvent {
     } else if (eventType == 'Assist') {
       return Assist(
           id: id,
-          index: map['index'] ?? id,
+          index: index,
           player: player,
           team: team,
           game: game,
@@ -487,7 +488,7 @@ class GameEvent {
     } else if (eventType == 'Save') {
       return Save(
           id: id,
-          index: map['index'] ?? id,
+          index: index,
           player: player,
           team: team,
           game: game,
@@ -501,7 +502,7 @@ class GameEvent {
     } else if (eventType == 'PenaltyKick') {
       return PenaltyKick(
           id: id,
-          index: map['index'] ?? id,
+          index: index,
           player: player,
           team: team,
           game: game,
@@ -515,7 +516,7 @@ class GameEvent {
     } else if (eventType == 'Corner') {
       return Corner(
           id: id,
-          index: map['index'] ?? id,
+          index: index,
           player: player,
           team: team,
           game: game,
@@ -529,7 +530,7 @@ class GameEvent {
     } else if (eventType == 'Foul') {
       return Foul(
           id: id,
-          index: map['index'] ?? id,
+          index: index,
           player: player,
           team: team,
           game: game,
@@ -543,7 +544,7 @@ class GameEvent {
     } else if (eventType == 'Offsides') {
       return Offsides(
           id: id,
-          index: map['index'] ?? id,
+          index: index,
           player: player,
           team: team,
           game: game,
@@ -557,7 +558,7 @@ class GameEvent {
     } else if (eventType == 'Card') {
       return GameCard(
           id: id,
-          index: map['index'] ?? id,
+          index: index,
           player: player,
           team: team,
           game: game,
@@ -572,7 +573,7 @@ class GameEvent {
 
     return GameEvent(
         id: id,
-        index: map['index'] ?? id,
+        index: index,
         player: player,
         team: team,
         game: game,
@@ -611,7 +612,7 @@ class GameEvent {
       events.addAll(batchEvents.whereType<GameEvent>());
 
       // Allow garbage collection between batches
-      await Future.delayed(const Duration(milliseconds: 5));
+      await Future<void>.delayed(const Duration(milliseconds: 5));
     }
 
     return events;
@@ -637,7 +638,7 @@ class GameEvent {
       events.addAll(batchEvents.whereType<GameEvent>());
 
       // Allow garbage collection between batches
-      await Future.delayed(const Duration(milliseconds: 10));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
     }
 
     return events;
@@ -664,7 +665,7 @@ class GameEvent {
       events.addAll(batchEvents.whereType<GameEvent>());
 
       // Allow garbage collection between batches
-      await Future.delayed(const Duration(milliseconds: 5));
+      await Future<void>.delayed(const Duration(milliseconds: 5));
     }
 
     return events;

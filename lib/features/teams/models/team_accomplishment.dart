@@ -30,22 +30,22 @@ class TeamAccomplishment {
     // Handle backward compatibility: if imageUrls doesn't exist but imageUrl does, use it
     List<String> imageUrlsList = [];
     if (map['imageUrls'] != null) {
-      imageUrlsList = List<String>.from(map['imageUrls']);
+      imageUrlsList = List<String>.from(map['imageUrls'] as Iterable<Object?>);
     } else if (map['imageUrl'] != null &&
         (map['imageUrl'] as String).isNotEmpty) {
-      imageUrlsList = [map['imageUrl']];
+      imageUrlsList = [map['imageUrl'] as String];
     }
 
     return TeamAccomplishment(
-      id: map['id'],
-      teamId: map['teamId'],
-      title: map['title'],
-      description: map['description'],
-      imageUrl: map['imageUrl'], // Keep for backward compatibility
+      id: map['id'] as int,
+      teamId: map['teamId'] as int,
+      title: map['title'] as String,
+      description: map['description'] as String?,
+      imageUrl: map['imageUrl'] as String?, // Keep for backward compatibility
       imageUrls: imageUrlsList,
-      url: map['url'],
-      year: map['year'],
-      displayOrder: map['displayOrder'] ?? 0,
+      url: map['url'] as String?,
+      year: map['year'] as int?,
+      displayOrder: (map['displayOrder'] as int?) ?? 0,
     );
   }
 

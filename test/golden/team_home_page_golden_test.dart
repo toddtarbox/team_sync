@@ -42,6 +42,9 @@ class GoldenTestWidget extends StatelessWidget {
 }
 
 void main() {
+  // Example golden tests are platform-specific; pass --dart-define=RUN_GOLDENS=true to run.
+  const runGoldens = bool.fromEnvironment('RUN_GOLDENS');
+
   group('Golden Tests Example', () {
     testWidgets('golden test on small screen', (WidgetTester tester) async {
       await tester.configureScreenSize(ScreenSize.small);
@@ -64,7 +67,7 @@ void main() {
       );
 
       await tester.resetScreenSize();
-    });
+    }, skip: !runGoldens);
 
     testWidgets('golden test on medium screen', (WidgetTester tester) async {
       await tester.configureScreenSize(ScreenSize.medium);
@@ -87,7 +90,7 @@ void main() {
       );
 
       await tester.resetScreenSize();
-    });
+    }, skip: !runGoldens);
 
     testWidgets('golden test on large screen', (WidgetTester tester) async {
       await tester.configureScreenSize(ScreenSize.large);
@@ -110,7 +113,7 @@ void main() {
       );
 
       await tester.resetScreenSize();
-    });
+    }, skip: !runGoldens);
   });
 
   group('Dark Mode Golden Tests', () {
@@ -133,6 +136,6 @@ void main() {
       );
 
       await tester.resetScreenSize();
-    });
+    }, skip: !runGoldens);
   });
 }

@@ -137,7 +137,7 @@ class TappableImage extends StatelessWidget {
   }
 
   void _showFullScreenImage(BuildContext context) {
-    showDialog(
+    showDialog<void>(
       context: context,
       barrierColor: Colors.black87,
       builder: (context) => Dialog(
